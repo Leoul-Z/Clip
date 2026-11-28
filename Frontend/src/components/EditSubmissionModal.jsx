@@ -11,6 +11,7 @@ export default function EditSubmissionModal({
   const [views, setViews] = useState(0);
   const [paymentAmount, setPaymentAmount] = useState('0.00');
   const [status, setStatus] = useState('approved');
+  const [paymentStatus, setPaymentStatus] = useState('pending');
   const [link, setLink] = useState('');
   const [isEditingLink, setIsEditingLink] = useState(false);
   const [caption, setCaption] = useState('');
@@ -34,6 +35,7 @@ export default function EditSubmissionModal({
       setViews(submission.views || 0);
       setPaymentAmount(Number(submission.payment_amount || 0).toFixed(2));
       setStatus(submission.status || 'approved');
+      setPaymentStatus(submission.payment_status || 'pending');
       setLink(submission.link || '');
       setIsEditingLink(false);
       setCaption(submission.caption || '');
@@ -83,6 +85,7 @@ export default function EditSubmissionModal({
         status,
         link,
         caption,
+        payment_status: status === 'approved' ? paymentStatus : 'pending',
         notify_user: notifyUser,
       });
       onClose();
@@ -220,8 +223,10 @@ export default function EditSubmissionModal({
   const usernameDisplay = cleanUsername ? `@${cleanUsername}` : `Chat ID: ${submission.chat_id}`;
 
   // Bot preview message based on current status and values
-  let botPreviewText = `✅ Your ${platformDisplayName} clip was approved: ${currentViewsNum.toLocaleString()} views → ${paymentAmount} ETB.`;
-  if (status === 'under_review') {
+  let botPreviewText = `✅ Your ${platformDisplayName} clip was approved: ${currentViewsNum.toLocaleString()} views → ${paymentAmount} ETB (Pending Payment).`;
+  if (status === 'approved' && paymentStatus === 'paid') {
+    botPreviewText = `💸 Payment Completed! Your ${platformDisplayName} clip payment of ${paymentAmount} ETB was transferred.`;
+  } else if (status === 'under_review') {
     botPreviewText = `👀 Your ${platformDisplayName} clip is now under review.`;
   } else if (status === 'rejected') {
     botPreviewText = `❌ Your ${platformDisplayName} clip was reviewed and could not be approved.`;
@@ -517,6 +522,61 @@ export default function EditSubmissionModal({
               </button>
             </div>
           </div>
+
+          {/* Payment Status Card (when submission is approved) */}
+          {status === 'approved' && (
+            <div className="flex w-full items-center justify-between p-3 sm:p-3.5 rounded-md border border-solid border-neutral-border bg-neutral-50/90 gap-2 flex-wrap sm:flex-nowrap">
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-caption-bold font-caption-bold text-neutral-700">
+                  Payment Status
+                </span>
+                <div className="flex items-center gap-2">
+                  {paymentStatus === 'paid' ? (
+                    <span className="text-caption-bold font-caption-bold text-success-800 bg-success-100 rounded-full px-2.5 py-0.5 flex items-center gap-1 border border-success-200">
+                      <svg className="text-[12px]" width="1em" height="1em" viewBox="0 0 24 24">
+                        <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      Payment Made
+                    </span>
+                  ) : (
+                    <span className="text-caption-bold font-caption-bold text-amber-800 bg-amber-100 rounded-full px-2.5 py-0.5 flex items-center gap-1 border border-amber-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
+                      Pending Payment
+                    </span>
+                  )}
+                  <span className="text-caption font-caption text-subtext-color">
+                    {paymentStatus === 'paid' ? 'Payment sent to clipper' : 'Awaiting payment transfer'}
+                  </span>
+                </div>
+              </div>
+
+              {paymentStatus === 'paid' ? (
+                <button
+                  type="button"
+                  onClick={() => setPaymentStatus('pending')}
+                  className="text-caption font-caption text-neutral-500 hover:text-neutral-800 underline cursor-pointer"
+                  title="Mark back as pending payment"
+                >
+                  Mark as pending
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentStatus('paid');
+                    setNotifyUser(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-md bg-success-600 hover:bg-success-700 text-white px-3 py-1.5 text-caption-bold font-caption-bold shadow-xs transition cursor-pointer shrink-0"
+                  title="Click to mark payment as made and notify user"
+                >
+                  <svg className="text-[14px]" width="1em" height="1em" viewBox="0 0 24 24">
+                    <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                  <span>Payment Made</span>
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Caption */}
           <div className="flex w-full flex-col items-start gap-1.5">

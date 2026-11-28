@@ -102,15 +102,26 @@ export default function StatsCards({ stats, onPendingClick }) {
           Total paid
         </span>
         <span className="w-full text-lg sm:text-heading-1 font-heading-1 text-brand-800 truncate">
-          {Number(stats.total_payments || 0).toLocaleString(undefined, {
+          {Number(stats.completed_payments !== undefined ? stats.completed_payments : (stats.total_payments || 0)).toLocaleString(undefined, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}{' '}
           ETB
         </span>
-        <span className="w-full text-caption font-caption text-brand-700 truncate">
-          Approved payouts
-        </span>
+        <div className="flex w-full items-center gap-1.5 truncate">
+          {(stats.pending_payments || 0) > 0 ? (
+            <span
+              className="text-caption font-caption text-amber-800 font-semibold truncate"
+              title="Approved clips awaiting payment transfer"
+            >
+              ⏳ {Number(stats.pending_payments).toLocaleString(undefined, { minimumFractionDigits: 2 })} ETB pending
+            </span>
+          ) : (
+            <span className="w-full text-caption font-caption text-brand-700 truncate">
+              All approved paid
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ export default function UsersManager({
   onCopy,
   onReviewSocial,
   onOpenResetStats,
+  onMarkUserPaid,
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -325,6 +326,11 @@ export default function UsersManager({
                         })}{' '}
                         ETB
                       </span>
+                      {Number(u.pending_payout || 0) > 0 && (
+                        <span className="text-[10px] text-amber-800 font-semibold bg-amber-50 border border-amber-200 px-1.5 rounded-full mt-0.5 whitespace-nowrap">
+                          ⏳ {Number(u.pending_payout).toFixed(2)} ETB pending
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-col items-end">
@@ -407,10 +413,22 @@ export default function UsersManager({
                 <div className="flex w-full flex-col md:flex-row items-stretch">
                   {/* Left Column: Payout Methods */}
                   <div className="flex w-full md:w-80 flex-none flex-col items-start gap-2 border-b md:border-b-0 md:border-r border-solid border-neutral-border px-5 py-3 bg-white">
-                    <div className="flex w-full items-center justify-between">
-                      <span className="text-overline font-overline text-subtext-color uppercase">
-                        Payout methods
-                      </span>
+                    <div className="flex w-full items-center justify-between flex-wrap gap-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-overline font-overline text-subtext-color uppercase">
+                          Payout methods
+                        </span>
+                        {Number(u.pending_payout || 0) > 0 && onMarkUserPaid && (
+                          <button
+                            type="button"
+                            onClick={() => onMarkUserPaid(u)}
+                            className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2 py-0.5 rounded cursor-pointer transition shadow-2xs"
+                            title="Mark all pending clips as paid and notify user on Telegram"
+                          >
+                            ✓ Pay All ({Number(u.pending_payout).toFixed(2)} ETB)
+                          </button>
+                        )}
+                      </div>
                       {payoutMethods.length > 1 && (
                         <button
                           onClick={() => onCopy(payoutMethods.map((p) => p.raw).join('\n'), 'All payout methods')}

@@ -80,6 +80,18 @@ class Database:
                             ) THEN 
                                 ALTER TABLE social_accounts ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'approved';
                             END IF; 
+                            IF NOT EXISTS (
+                                SELECT 1 FROM information_schema.columns 
+                                WHERE table_name='submissions' AND column_name='payment_status'
+                            ) THEN 
+                                ALTER TABLE submissions ADD COLUMN payment_status VARCHAR(20) NOT NULL DEFAULT 'pending';
+                            END IF; 
+                            IF NOT EXISTS (
+                                SELECT 1 FROM information_schema.columns 
+                                WHERE table_name='submissions' AND column_name='paid_at'
+                            ) THEN 
+                                ALTER TABLE submissions ADD COLUMN paid_at TIMESTAMP NULL;
+                            END IF; 
                         END $$;
                     """)
             except Exception as e:
@@ -146,6 +158,12 @@ class Database:
                     columns = [row[1] for row in await cur.fetchall()]
                     if "status" not in columns:
                         await db.execute("ALTER TABLE social_accounts ADD COLUMN status TEXT DEFAULT 'approved'")
+                async with db.execute("PRAGMA table_info(submissions)") as cur:
+                    columns = [row[1] for row in await cur.fetchall()]
+                    if "payment_status" not in columns:
+                        await db.execute("ALTER TABLE submissions ADD COLUMN payment_status TEXT DEFAULT 'pending'")
+                    if "paid_at" not in columns:
+                        await db.execute("ALTER TABLE submissions ADD COLUMN paid_at TIMESTAMP DEFAULT NULL")
                 await db.commit()
             logging.info(" Connected to local SQLite database (bot_database.db).")
 
@@ -165,7 +183,9 @@ class Database:
                         u.payment_details,
                         u.payment_details AS payment_info,
                         COALESCE(SUM(s.views), 0)::INTEGER AS views,
-                        COALESCE(SUM(s.payment_amount), 0.0)::FLOAT AS money
+                        COALESCE(SUM(s.payment_amount), 0.0)::FLOAT AS money,
+                        COALESCE(SUM(CASE WHEN s.payment_status = 'paid' THEN s.payment_amount ELSE 0 END), 0.0)::FLOAT AS paid_money,
+                        COALESCE(SUM(CASE WHEN COALESCE(s.payment_status, 'pending') = 'pending' THEN s.payment_amount ELSE 0 END), 0.0)::FLOAT AS pending_money
                     FROM users u
                     LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
                     WHERE u.chat_id = $1
@@ -185,7 +205,9 @@ class Database:
                         u.telegram_username,
                         u.payment_details,
                         COALESCE(SUM(s.views), 0) AS views,
-                        COALESCE(SUM(s.payment_amount), 0.0) AS money
+                        COALESCE(SUM(s.payment_amount), 0.0) AS money,
+                        COALESCE(SUM(CASE WHEN s.payment_status = 'paid' THEN s.payment_amount ELSE 0 END), 0.0) AS paid_money,
+                        COALESCE(SUM(CASE WHEN COALESCE(s.payment_status, 'pending') = 'pending' THEN s.payment_amount ELSE 0 END), 0.0) AS pending_money
                     FROM users u
                     LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
                     WHERE u.chat_id = ?
@@ -203,6 +225,8 @@ class Database:
                             "payment_info": row[3],
                             "views": row[4],
                             "money": row[5],
+                            "paid_money": row[6],
+                            "pending_money": row[7],
                         }
                     return None
 
@@ -705,6 +729,8 @@ class Database:
                         COALESCE(s.payment_amount, 0.0)::FLOAT AS payment,
                         s.views,
                         s.status,
+                        COALESCE(s.payment_status, 'pending') AS payment_status,
+                        s.paid_at,
                         s.submitted_at AS created_at,
                         s.caption,
                         sa.platform,
@@ -729,6 +755,8 @@ class Database:
                         COALESCE(s.payment_amount, 0.0) AS payment,
                         s.views,
                         s.status,
+                        COALESCE(s.payment_status, 'pending') AS payment_status,
+                        s.paid_at,
                         s.submitted_at AS created_at,
                         s.caption,
                         sa.platform,
@@ -749,10 +777,12 @@ class Database:
                             "payment": r[2],
                             "views": r[3],
                             "status": r[4],
-                            "created_at": r[5],
-                            "caption": r[6],
-                            "platform": r[7],
-                            "handle": r[8],
+                            "payment_status": r[5],
+                            "paid_at": r[6],
+                            "created_at": r[7],
+                            "caption": r[8],
+                            "platform": r[9],
+                            "handle": r[10],
                         }
                         for r in rows
                     ]

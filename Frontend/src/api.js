@@ -99,6 +99,14 @@ export const AdminAPI = {
     const res = await api.delete(`/api/admin/submissions/${id}`);
     return res.data;
   },
+  markSubmissionPaid: async (id, data = {}) => {
+    const res = await api.post(`/api/admin/submissions/${id}/pay`, data);
+    return res.data;
+  },
+  markUserPaid: async (chatId, data = {}) => {
+    const res = await api.post(`/api/admin/users/${chatId}/pay-all`, data);
+    return res.data;
+  },
 
   // Telegram Messaging & Broadcast
   sendMessage: async (data) => {

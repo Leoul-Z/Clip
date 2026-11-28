@@ -81,7 +81,12 @@ class UpdateSubmissionRequest(BaseModel):
     status: Optional[str] = None
     link: Optional[str] = None
     caption: Optional[str] = None
+    payment_status: Optional[str] = None
     notify_user: bool = True
+
+class MarkSubmissionPaidRequest(BaseModel):
+    notify_user: bool = True
+    custom_message: Optional[str] = None
 
 class SendMessageRequest(BaseModel):
     chat_id: Optional[int] = None
@@ -237,6 +242,7 @@ async def update_submission(submission_id: int, body: UpdateSubmissionRequest, _
         status=body.status,
         link=body.link,
         caption=body.caption,
+        payment_status=body.payment_status,
     )
     if not res:
         raise HTTPException(status_code=404, detail=f"Submission #{submission_id} not found")
@@ -247,19 +253,108 @@ async def update_submission(submission_id: int, body: UpdateSubmissionRequest, _
         views_val = res.get("views", 0)
         pay_val = float(res.get("payment_amount", 0.0))
         status_title = str(res.get("status", "approved")).replace("_", " ").title()
+        pay_status = res.get("payment_status", "pending")
 
-        msg_text = (
-            f"📢 <b>Submission #{submission_id} Updated by Admin!</b>\n\n"
-            f"📌 <b>Status:</b> <b>{status_title}</b>\n"
-            f"🔗 <b>Link:</b> {html.escape(res.get('link', ''))}\n"
-            f"{caption_part}"
-            f"👁 <b>Views:</b> {views_val:,}\n"
-            f"💰 <b>Payment:</b> <b>{pay_val:,.2f} ETB</b>\n\n"
-            f"Check your updated earnings under <b>📊 Stats</b>."
-        )
+        if pay_status == "paid":
+            payout_dest = (res.get("payment_details") or "").strip()
+            payout_dest_line = f"\n💳 <b>Sent to:</b> <code>{html.escape(payout_dest)}</code>" if payout_dest else ""
+            msg_text = (
+                f"💸 <b>Payment Completed for Submission #{submission_id}!</b>\n\n"
+                f"📌 <b>Status:</b> <b>Approved & Paid</b>\n"
+                f"🔗 <b>Link:</b> {html.escape(res.get('link', ''))}\n"
+                f"{caption_part}"
+                f"👁 <b>Views:</b> {views_val:,}\n"
+                f"💰 <b>Payment Sent:</b> <b>{pay_val:,.2f} ETB</b>"
+                f"{payout_dest_line}\n\n"
+                f"Thank you for clipping! Keep submitting links to earn more! 🚀"
+            )
+        elif status_title == "Approved":
+            msg_text = (
+                f"📢 <b>Submission #{submission_id} Approved!</b>\n\n"
+                f"📌 <b>Status:</b> <b>Approved</b>\n"
+                f"🔗 <b>Link:</b> {html.escape(res.get('link', ''))}\n"
+                f"{caption_part}"
+                f"👁 <b>Views:</b> {views_val:,}\n"
+                f"💰 <b>Earnings:</b> <b>{pay_val:,.2f} ETB</b> (⏳ <i>Pending Payment</i>)\n\n"
+                f"Your payout will be processed to your saved payment details. You will receive a notification as soon as payment is sent!"
+            )
+        else:
+            msg_text = (
+                f"📢 <b>Submission #{submission_id} Updated by Admin!</b>\n\n"
+                f"📌 <b>Status:</b> <b>{status_title}</b>\n"
+                f"🔗 <b>Link:</b> {html.escape(res.get('link', ''))}\n"
+                f"{caption_part}"
+                f"👁 <b>Views:</b> {views_val:,}\n"
+                f"💰 <b>Payment:</b> <b>{pay_val:,.2f} ETB</b>\n\n"
+                f"Check your updated earnings under <b>📊 Stats</b>."
+            )
         await send_telegram_message(res["chat_id"], msg_text)
 
     return {"success": True, "submission": res}
+
+@app.post("/api/admin/submissions/{submission_id}/pay")
+async def mark_submission_paid_endpoint(
+    submission_id: int,
+    body: MarkSubmissionPaidRequest = MarkSubmissionPaidRequest(),
+    _: bool = Depends(get_current_admin),
+):
+    res = await backend_db.mark_submission_paid(submission_id)
+    if not res:
+        raise HTTPException(status_code=404, detail=f"Submission #{submission_id} not found")
+
+    if body.notify_user and res.get("chat_id"):
+        pay_val = float(res.get("payment_amount", 0.0))
+        payout_dest = (res.get("payment_details") or "").strip()
+        payout_dest_line = f"\n💳 <b>Sent to:</b> <code>{html.escape(payout_dest)}</code>" if payout_dest else ""
+        custom_note_line = f"\n📝 <b>Note:</b> {html.escape(body.custom_message.strip())}\n" if body.custom_message and body.custom_message.strip() else ""
+
+        msg_text = (
+            f"💸 <b>Payment Completed!</b>\n\n"
+            f"Great news! Your payout for <b>Submission #{submission_id}</b> has been transferred.\n"
+            f"💰 <b>Amount Paid:</b> <b>{pay_val:,.2f} ETB</b>\n"
+            f"👁 <b>Approved Views:</b> {res.get('views', 0):,}\n"
+            f"🔗 <b>Link:</b> {html.escape(res.get('link', ''))}"
+            f"{payout_dest_line}"
+            f"{custom_note_line}\n"
+            f"Thank you for clipping with us! Keep submitting links to earn more! 🚀"
+        )
+        await send_telegram_message(res["chat_id"], msg_text)
+
+    return {"success": True, "submission": res, "message": f"Submission #{submission_id} marked as paid"}
+
+@app.post("/api/admin/users/{chat_id}/pay-all")
+async def mark_user_paid_endpoint(
+    chat_id: int,
+    body: MarkSubmissionPaidRequest = MarkSubmissionPaidRequest(),
+    _: bool = Depends(get_current_admin),
+):
+    res = await backend_db.mark_user_submissions_paid(chat_id)
+    if res.get("affected", 0) == 0:
+        return {"success": True, "affected": 0, "total_paid": 0.0, "message": "No pending submissions to pay"}
+
+    if body.notify_user and chat_id:
+        user_info = res.get("user") or {}
+        payout_dest = (user_info.get("payment_details") or "").strip()
+        payout_dest_line = f"\n💳 <b>Sent to:</b> <code>{html.escape(payout_dest)}</code>" if payout_dest else ""
+        custom_note_line = f"\n📝 <b>Note:</b> {html.escape(body.custom_message.strip())}\n" if body.custom_message and body.custom_message.strip() else ""
+
+        msg_text = (
+            f"💸 <b>Payout Completed!</b>\n\n"
+            f"Great news! Your pending payouts have been processed and transferred.\n"
+            f"💰 <b>Total Amount Paid:</b> <b>{res['total_paid']:,.2f} ETB</b>\n"
+            f"📁 <b>Clips Paid:</b> {res['affected']} submission(s)"
+            f"{payout_dest_line}"
+            f"{custom_note_line}\n"
+            f"Thank you for your fantastic work! Keep submitting clips to earn more! 🚀"
+        )
+        await send_telegram_message(chat_id, msg_text)
+
+    return {
+        "success": True,
+        "affected": res["affected"],
+        "total_paid": res["total_paid"],
+        "message": f"Successfully paid {res['affected']} submissions totaling {res['total_paid']:,.2f} ETB",
+    }
 
 @app.delete("/api/admin/submissions/{submission_id}")
 async def delete_submission(submission_id: int, _: bool = Depends(get_current_admin)):

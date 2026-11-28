@@ -46,6 +46,18 @@ class BackendDatabase:
                             ) THEN 
                                 ALTER TABLE social_accounts ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'approved';
                             END IF; 
+                            IF NOT EXISTS (
+                                SELECT 1 FROM information_schema.columns 
+                                WHERE table_name='submissions' AND column_name='payment_status'
+                            ) THEN 
+                                ALTER TABLE submissions ADD COLUMN payment_status VARCHAR(20) NOT NULL DEFAULT 'pending';
+                            END IF; 
+                            IF NOT EXISTS (
+                                SELECT 1 FROM information_schema.columns 
+                                WHERE table_name='submissions' AND column_name='paid_at'
+                            ) THEN 
+                                ALTER TABLE submissions ADD COLUMN paid_at TIMESTAMP NULL;
+                            END IF; 
                         END $$;
                     """)
             except Exception as e:
@@ -80,6 +92,12 @@ class BackendDatabase:
                     columns = [row[1] for row in await cur.fetchall()]
                     if "status" not in columns:
                         await db.execute("ALTER TABLE social_accounts ADD COLUMN status TEXT DEFAULT 'approved'")
+                async with db.execute("PRAGMA table_info(submissions)") as cur:
+                    columns = [row[1] for row in await cur.fetchall()]
+                    if "payment_status" not in columns:
+                        await db.execute("ALTER TABLE submissions ADD COLUMN payment_status TEXT DEFAULT 'pending'")
+                    if "paid_at" not in columns:
+                        await db.execute("ALTER TABLE submissions ADD COLUMN paid_at TIMESTAMP DEFAULT NULL")
                 await db.commit()
             logging.info("Backend using SQLite fallback.")
 
@@ -102,7 +120,10 @@ class BackendDatabase:
                         (SELECT COALESCE(SUM(views), 0)::BIGINT FROM submissions WHERE status = 'approved') AS total_views,
                         (SELECT COALESCE(SUM(payment_amount), 0.0)::FLOAT FROM submissions WHERE status = 'approved') AS total_payments,
                         (SELECT COUNT(*) FROM social_accounts) AS total_social_accounts,
-                        (SELECT COUNT(*) FROM social_accounts WHERE status = 'pending') AS pending_social_accounts
+                        (SELECT COUNT(*) FROM social_accounts WHERE status = 'pending') AS pending_social_accounts,
+                        (SELECT COALESCE(SUM(payment_amount), 0.0)::FLOAT FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending') AS pending_payments,
+                        (SELECT COALESCE(SUM(payment_amount), 0.0)::FLOAT FROM submissions WHERE status = 'approved' AND payment_status = 'paid') AS completed_payments,
+                        (SELECT COUNT(*) FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending' AND payment_amount > 0) AS pending_payment_submissions
                 """)
                 return dict(row) if row else {}
         else:
@@ -119,7 +140,10 @@ class BackendDatabase:
                         (SELECT COALESCE(SUM(views), 0) FROM submissions WHERE status = 'approved') AS total_views,
                         (SELECT COALESCE(SUM(payment_amount), 0.0) FROM submissions WHERE status = 'approved') AS total_payments,
                         (SELECT COUNT(*) FROM social_accounts) AS total_social_accounts,
-                        (SELECT COUNT(*) FROM social_accounts WHERE status = 'pending') AS pending_social_accounts
+                        (SELECT COUNT(*) FROM social_accounts WHERE status = 'pending') AS pending_social_accounts,
+                        (SELECT COALESCE(SUM(payment_amount), 0.0) FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending') AS pending_payments,
+                        (SELECT COALESCE(SUM(payment_amount), 0.0) FROM submissions WHERE status = 'approved' AND payment_status = 'paid') AS completed_payments,
+                        (SELECT COUNT(*) FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending' AND payment_amount > 0) AS pending_payment_submissions
                 """) as cur:
                     row = await cur.fetchone()
                     if row:
@@ -134,6 +158,9 @@ class BackendDatabase:
                             "total_payments": row[7],
                             "total_social_accounts": row[8],
                             "pending_social_accounts": row[9],
+                            "pending_payments": row[10],
+                            "completed_payments": row[11],
+                            "pending_payment_submissions": row[12],
                         }
                     return {}
 
@@ -150,7 +177,10 @@ class BackendDatabase:
                         u.created_at,
                         COALESCE(SUM(s.views), 0)::INTEGER AS views,
                         COALESCE(SUM(s.payment_amount), 0.0)::FLOAT AS money,
-                        (SELECT COUNT(*) FROM submissions sub WHERE sub.user_id = u.id) AS submission_count
+                        COALESCE(SUM(CASE WHEN COALESCE(s.payment_status, 'pending') = 'pending' THEN s.payment_amount ELSE 0 END), 0.0)::FLOAT AS pending_payout,
+                        COALESCE(SUM(CASE WHEN s.payment_status = 'paid' THEN s.payment_amount ELSE 0 END), 0.0)::FLOAT AS paid_payout,
+                        (SELECT COUNT(*) FROM submissions sub WHERE sub.user_id = u.id) AS submission_count,
+                        (SELECT COUNT(*) FROM submissions sub WHERE sub.user_id = u.id AND sub.status = 'approved' AND COALESCE(sub.payment_status, 'pending') = 'pending' AND sub.payment_amount > 0) AS unpaid_submission_count
                     FROM users u
                     LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
                     GROUP BY u.id, u.chat_id, u.telegram_username, u.payment_details, u.created_at
@@ -186,7 +216,10 @@ class BackendDatabase:
                         u.created_at,
                         COALESCE(SUM(s.views), 0) AS views,
                         COALESCE(SUM(s.payment_amount), 0.0) AS money,
-                        (SELECT COUNT(*) FROM submissions sub WHERE sub.user_id = u.id) AS submission_count
+                        COALESCE(SUM(CASE WHEN COALESCE(s.payment_status, 'pending') = 'pending' THEN s.payment_amount ELSE 0 END), 0.0) AS pending_payout,
+                        COALESCE(SUM(CASE WHEN s.payment_status = 'paid' THEN s.payment_amount ELSE 0 END), 0.0) AS paid_payout,
+                        (SELECT COUNT(*) FROM submissions sub WHERE sub.user_id = u.id) AS submission_count,
+                        (SELECT COUNT(*) FROM submissions sub WHERE sub.user_id = u.id AND sub.status = 'approved' AND COALESCE(sub.payment_status, 'pending') = 'pending' AND sub.payment_amount > 0) AS unpaid_submission_count
                     FROM users u
                     LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
                     GROUP BY u.id, u.chat_id, u.telegram_username, u.payment_details, u.created_at
@@ -197,7 +230,9 @@ class BackendDatabase:
                         {
                             "id": r[0], "chat_id": r[1], "telegram_username": r[2],
                             "payment_details": r[3], "created_at": r[4], "views": r[5],
-                            "money": r[6], "submission_count": r[7]
+                            "money": r[6], "pending_payout": float(r[7] or 0.0),
+                            "paid_payout": float(r[8] or 0.0), "submission_count": r[9],
+                            "unpaid_submission_count": r[10]
                         }
                         for r in u_tuples
                     ]
@@ -464,6 +499,8 @@ class BackendDatabase:
                         s.views,
                         COALESCE(s.payment_amount, 0.0)::FLOAT AS payment_amount,
                         s.status,
+                        COALESCE(s.payment_status, 'pending') AS payment_status,
+                        s.paid_at,
                         s.submitted_at
                     FROM submissions s
                     JOIN users u ON s.user_id = u.id
@@ -489,6 +526,8 @@ class BackendDatabase:
                         s.views,
                         COALESCE(s.payment_amount, 0.0) AS payment_amount,
                         s.status,
+                        COALESCE(s.payment_status, 'pending') AS payment_status,
+                        s.paid_at,
                         s.submitted_at
                     FROM submissions s
                     JOIN users u ON s.user_id = u.id
@@ -502,7 +541,8 @@ class BackendDatabase:
                             "telegram_username": r[3], "payment_details": r[4],
                             "social_account_id": r[5], "platform": r[6], "handle": r[7],
                             "link": r[8], "caption": r[9], "views": r[10],
-                            "payment_amount": r[11], "status": r[12], "submitted_at": r[13]
+                            "payment_amount": r[11], "status": r[12],
+                            "payment_status": r[13], "paid_at": r[14], "submitted_at": r[15]
                         }
                         for r in rows
                     ]
@@ -515,6 +555,7 @@ class BackendDatabase:
         status: str | None = None,
         link: str | None = None,
         caption: str | None = None,
+        payment_status: str | None = None,
     ) -> dict | None:
         if self.is_postgres:
             async with self.pool.acquire() as conn:
@@ -525,13 +566,20 @@ class BackendDatabase:
                         payment_amount = COALESCE($2, payment_amount),
                         status = COALESCE($3, status),
                         link = COALESCE($4, link),
-                        caption = COALESCE($5, caption)
-                    WHERE id = $6
+                        caption = COALESCE($5, caption),
+                        payment_status = COALESCE($6, payment_status),
+                        paid_at = CASE 
+                            WHEN $6 = 'paid' THEN NOW() 
+                            WHEN $6 = 'pending' THEN NULL 
+                            ELSE paid_at 
+                        END
+                    WHERE id = $7
                     RETURNING 
-                        id, user_id, link, caption, views, payment_amount, status, submitted_at,
+                        id, user_id, link, caption, views, payment_amount, status, payment_status, paid_at, submitted_at,
                         (SELECT chat_id FROM users WHERE id = submissions.user_id) AS chat_id,
-                        (SELECT telegram_username FROM users WHERE id = submissions.user_id) AS telegram_username
-                """, views, payment_amount, status, link, caption, submission_id)
+                        (SELECT telegram_username FROM users WHERE id = submissions.user_id) AS telegram_username,
+                        (SELECT payment_details FROM users WHERE id = submissions.user_id) AS payment_details
+                """, views, payment_amount, status, link, caption, payment_status, submission_id)
                 return dict(row) if row else None
         else:
             import aiosqlite
@@ -553,14 +601,21 @@ class BackendDatabase:
                 if caption is not None:
                     updates.append("caption = ?")
                     params.append(caption)
+                if payment_status is not None:
+                    updates.append("payment_status = ?")
+                    params.append(payment_status)
+                    if payment_status == 'paid':
+                        updates.append("paid_at = CURRENT_TIMESTAMP")
+                    elif payment_status == 'pending':
+                        updates.append("paid_at = NULL")
                 if updates:
                     params.append(submission_id)
                     await db.execute(f"UPDATE submissions SET {', '.join(updates)} WHERE id = ?", params)
                     await db.commit()
 
                 async with db.execute("""
-                    SELECT s.id, s.user_id, s.link, s.caption, s.views, s.payment_amount, s.status, s.submitted_at,
-                           u.chat_id, u.telegram_username
+                    SELECT s.id, s.user_id, s.link, s.caption, s.views, s.payment_amount, s.status, s.payment_status, s.paid_at, s.submitted_at,
+                           u.chat_id, u.telegram_username, u.payment_details
                     FROM submissions s
                     JOIN users u ON s.user_id = u.id
                     WHERE s.id = ?
@@ -571,8 +626,102 @@ class BackendDatabase:
                     return {
                         "id": row[0], "user_id": row[1], "link": row[2], "caption": row[3],
                         "views": row[4], "payment_amount": row[5], "status": row[6],
-                        "submitted_at": row[7], "chat_id": row[8], "telegram_username": row[9]
+                        "payment_status": row[7], "paid_at": row[8], "submitted_at": row[9],
+                        "chat_id": row[10], "telegram_username": row[11], "payment_details": row[12]
                     }
+
+    async def mark_submission_paid(self, submission_id: int) -> dict | None:
+        if self.is_postgres:
+            async with self.pool.acquire() as conn:
+                row = await conn.fetchrow("""
+                    UPDATE submissions
+                    SET payment_status = 'paid', paid_at = NOW()
+                    WHERE id = $1
+                    RETURNING 
+                        id, user_id, link, caption, views, payment_amount, status, payment_status, paid_at, submitted_at,
+                        (SELECT chat_id FROM users WHERE id = submissions.user_id) AS chat_id,
+                        (SELECT telegram_username FROM users WHERE id = submissions.user_id) AS telegram_username,
+                        (SELECT payment_details FROM users WHERE id = submissions.user_id) AS payment_details
+                """, submission_id)
+                return dict(row) if row else None
+        else:
+            import aiosqlite
+            async with aiosqlite.connect(self.db_path) as db:
+                await db.execute("""
+                    UPDATE submissions 
+                    SET payment_status = 'paid', paid_at = CURRENT_TIMESTAMP 
+                    WHERE id = ?
+                """, (submission_id,))
+                await db.commit()
+                async with db.execute("""
+                    SELECT s.id, s.user_id, s.link, s.caption, s.views, s.payment_amount, s.status, s.payment_status, s.paid_at, s.submitted_at,
+                           u.chat_id, u.telegram_username, u.payment_details
+                    FROM submissions s
+                    JOIN users u ON s.user_id = u.id
+                    WHERE s.id = ?
+                """, (submission_id,)) as cur:
+                    r = await cur.fetchone()
+                    if not r:
+                        return None
+                    return {
+                        "id": r[0], "user_id": r[1], "link": r[2], "caption": r[3],
+                        "views": r[4], "payment_amount": r[5], "status": r[6],
+                        "payment_status": r[7], "paid_at": r[8], "submitted_at": r[9],
+                        "chat_id": r[10], "telegram_username": r[11], "payment_details": r[12]
+                    }
+
+    async def mark_user_submissions_paid(self, chat_id: int) -> dict:
+        if self.is_postgres:
+            async with self.pool.acquire() as conn:
+                user = await conn.fetchrow("SELECT id, chat_id, telegram_username, payment_details FROM users WHERE chat_id = $1", chat_id)
+                if not user:
+                    return {"affected": 0, "total_paid": 0.0, "user": None}
+                user_id = user["id"]
+                sum_row = await conn.fetchrow("""
+                    SELECT 
+                        COUNT(*)::INTEGER AS count,
+                        COALESCE(SUM(payment_amount), 0.0)::FLOAT AS total
+                    FROM submissions
+                    WHERE user_id = $1 AND status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending'
+                """, user_id)
+                await conn.execute("""
+                    UPDATE submissions 
+                    SET payment_status = 'paid', paid_at = NOW() 
+                    WHERE user_id = $1 AND status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending'
+                """, user_id)
+                return {
+                    "affected": sum_row["count"] if sum_row else 0,
+                    "total_paid": float(sum_row["total"] if sum_row else 0.0),
+                    "user": dict(user),
+                }
+        else:
+            import aiosqlite
+            async with aiosqlite.connect(self.db_path) as db:
+                async with db.execute("SELECT id, chat_id, telegram_username, payment_details FROM users WHERE chat_id = ?", (chat_id,)) as cur:
+                    u_row = await cur.fetchone()
+                if not u_row:
+                    return {"affected": 0, "total_paid": 0.0, "user": None}
+                user_id = u_row[0]
+                user_dict = {"id": u_row[0], "chat_id": u_row[1], "telegram_username": u_row[2], "payment_details": u_row[3]}
+                async with db.execute("""
+                    SELECT COUNT(*), COALESCE(SUM(payment_amount), 0.0)
+                    FROM submissions
+                    WHERE user_id = ? AND status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending'
+                """, (user_id,)) as cur:
+                    s_row = await cur.fetchone()
+                count = s_row[0] if s_row else 0
+                total = float(s_row[1]) if s_row else 0.0
+                await db.execute("""
+                    UPDATE submissions 
+                    SET payment_status = 'paid', paid_at = CURRENT_TIMESTAMP 
+                    WHERE user_id = ? AND status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending'
+                """, (user_id,))
+                await db.commit()
+                return {
+                    "affected": count,
+                    "total_paid": total,
+                    "user": user_dict,
+                }
 
     async def delete_submission(self, submission_id: int) -> bool:
         if self.is_postgres:

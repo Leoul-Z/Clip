@@ -6,6 +6,7 @@ export default function SubmissionsManager({
   onCopy,
   selectedUser = null,
   onClearSelectedUser,
+  onMarkPaid,
 }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [platformFilter, setPlatformFilter] = useState('all');
@@ -31,11 +32,18 @@ export default function SubmissionsManager({
     pending: userScopedSubs.filter((s) => s.status === 'pending').length,
     under_review: userScopedSubs.filter((s) => s.status === 'under_review').length,
     approved: userScopedSubs.filter((s) => s.status === 'approved').length,
+    unpaid: userScopedSubs.filter((s) => s.status === 'approved' && s.payment_status !== 'paid' && (parseFloat(s.payment_amount) || 0) > 0).length,
     rejected: userScopedSubs.filter((s) => s.status === 'rejected').length,
   };
 
   const filteredSubs = userScopedSubs.filter((s) => {
-    if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+    if (statusFilter === 'unpaid') {
+      if (!(s.status === 'approved' && s.payment_status !== 'paid' && (parseFloat(s.payment_amount) || 0) > 0)) {
+        return false;
+      }
+    } else if (statusFilter !== 'all' && s.status !== statusFilter) {
+      return false;
+    }
     if (platformFilter !== 'all' && (s.platform || '').toLowerCase() !== platformFilter.toLowerCase()) return false;
 
     const q = search.trim().toLowerCase();
@@ -248,6 +256,28 @@ export default function SubmissionsManager({
               }
             >
               Approved {counts.approved}
+            </span>
+          </button>
+
+          {/* Pending Payout */}
+          <button
+            type="button"
+            onClick={() => setStatusFilter('unpaid')}
+            className={`flex items-center gap-1.5 rounded-sm px-3 py-1 transition cursor-pointer shrink-0 ${
+              statusFilter === 'unpaid'
+                ? 'bg-default-background shadow-sm'
+                : 'hover:bg-neutral-200/50'
+            }`}
+          >
+            <div className="flex h-1.5 w-1.5 flex-none items-start rounded-full bg-amber-500 animate-pulse" />
+            <span
+              className={
+                statusFilter === 'unpaid'
+                  ? 'text-caption-bold font-caption-bold text-amber-900'
+                  : 'text-caption font-caption text-amber-800'
+              }
+            >
+              Pending payout {counts.unpaid}
             </span>
           </button>
 
@@ -505,14 +535,42 @@ export default function SubmissionsManager({
                       {viewsCount.toLocaleString()}
                     </span>
 
-                    {/* 4. Payout */}
-                    <span
-                      className={`text-monospace-body font-monospace-body text-right ${
-                        payoutAmount > 0 ? 'text-default-font font-semibold' : 'text-neutral-400'
-                      }`}
-                    >
-                      {payoutAmount.toFixed(2)} ETB
-                    </span>
+                    {/* 4. Payout & Payment Status */}
+                    <div className="flex flex-col items-end">
+                      <span
+                        className={`text-monospace-body font-monospace-body text-right ${
+                          payoutAmount > 0 ? 'text-default-font font-semibold' : 'text-neutral-400'
+                        }`}
+                      >
+                        {payoutAmount.toFixed(2)} ETB
+                      </span>
+                      {sub.status === 'approved' && payoutAmount > 0 && (
+                        sub.payment_status === 'paid' ? (
+                          <span className="text-[10px] text-success-800 font-semibold bg-success-50 border border-success-200 px-1.5 py-0.2 rounded-full whitespace-nowrap mt-0.5">
+                            ✓ Paid
+                          </span>
+                        ) : (
+                          <div className="flex items-center gap-1 mt-0.5">
+                            <span className="text-[10px] text-amber-800 font-semibold bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded-full whitespace-nowrap">
+                              ⏳ Pending
+                            </span>
+                            {onMarkPaid && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onMarkPaid(sub);
+                                }}
+                                className="text-[10px] text-brand-primary font-bold hover:underline cursor-pointer bg-brand-50 hover:bg-brand-100 border border-brand-200 px-1.5 py-0.2 rounded"
+                                title="Mark as paid and notify clipper via Telegram"
+                              >
+                                Pay
+                              </button>
+                            )}
+                          </div>
+                        )
+                      )}
+                    </div>
 
                     {/* 5. Status Badge */}
                     <div className="flex items-start">{getStatusBadge(sub.status)}</div>

@@ -2,7 +2,7 @@ import html
 from aiogram import types
 from aiogram.fsm.context import FSMContext
 from bot.database import db
-from bot.keyboards import get_main_menu_keyboard
+from bot.keyboards import get_main_reply_keyboard
 from bot.states import BotStates
 
 async def start_command(message: types.Message, state: FSMContext):
@@ -14,8 +14,8 @@ async def start_command(message: types.Message, state: FSMContext):
         await state.set_state(BotStates.main_menu)
         display_name = html.escape(user["telegram_username"])
         await message.answer(
-            f"Welcome back, <b>{display_name}</b>! Choose an option below:",
-            reply_markup=get_main_menu_keyboard(),
+            f"Welcome back, <b>{display_name}</b>! Choose an option from the keyboard below:",
+            reply_markup=get_main_reply_keyboard(),
         )
         return
 
@@ -29,8 +29,8 @@ async def start_command(message: types.Message, state: FSMContext):
         await message.answer(
             f"Welcome! 🎉 You were registered automatically as <b>{html.escape(auto_username)}</b>.\n"
             "<i>(Note: Your username is permanently locked and cannot be changed)</i>\n\n"
-            "Choose an option below:",
-            reply_markup=get_main_menu_keyboard(),
+            "Choose an option from the keyboard below:",
+            reply_markup=get_main_reply_keyboard(),
         )
     else:
         # Fallback only for users who have no public @username set on Telegram
@@ -49,7 +49,7 @@ async def process_username(message: types.Message, state: FSMContext):
         await state.set_state(BotStates.main_menu)
         await message.answer(
             f"⚠️ Your username is already locked as <b>{html.escape(user['telegram_username'])}</b> and cannot be changed.",
-            reply_markup=get_main_menu_keyboard(),
+            reply_markup=get_main_reply_keyboard(),
         )
         return
 
@@ -66,5 +66,5 @@ async def process_username(message: types.Message, state: FSMContext):
     await message.answer(
         f"✅ Account registered successfully as <b>{html.escape(text)}</b>!\n"
         "<i>(Your username is now locked and cannot be changed)</i>",
-        reply_markup=get_main_menu_keyboard(),
+        reply_markup=get_main_reply_keyboard(),
     )

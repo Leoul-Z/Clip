@@ -4,16 +4,25 @@ from aiogram import types
 from aiogram.fsm.context import FSMContext
 from bot.config import ADMIN_IDS
 from bot.database import db
-from bot.keyboards import get_back_keyboard, get_main_menu_keyboard
+from bot.keyboards import get_cancel_reply_keyboard, get_main_reply_keyboard
 from bot.services.discord import send_discord_notification
 from bot.states import BotStates
 
 async def process_payment_info(message: types.Message, state: FSMContext):
+    from bot.handlers.menu import MENU_BUTTON_TEXTS, handle_menu_option
+
     text = (message.text or "").strip()
+
+    if text in MENU_BUTTON_TEXTS:
+        await state.clear()
+        await state.set_state(BotStates.main_menu)
+        await handle_menu_option(message, text, state)
+        return
+
     if not text or len(text) < 3:
         await message.answer(
             "⚠️ Please write your bank name and bank account number:",
-            reply_markup=get_back_keyboard(),
+            reply_markup=get_cancel_reply_keyboard(),
         )
         return
 
@@ -68,5 +77,5 @@ async def process_payment_info(message: types.Message, state: FSMContext):
         f"<b>Your Saved Payment Methods ({len(updated_details)}):</b>\n"
         f"{formatted_list}\n\n"
         "💡 <i>You can add more payment accounts or manage them anytime under 💳 Payment.</i>",
-        reply_markup=get_main_menu_keyboard(),
+        reply_markup=get_main_reply_keyboard(),
     )

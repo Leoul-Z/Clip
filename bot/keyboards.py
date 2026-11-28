@@ -1,16 +1,71 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import (
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    KeyboardButton,
+    ReplyKeyboardMarkup,
+    ReplyKeyboardRemove,
+)
 
-def get_main_menu_keyboard() -> InlineKeyboardMarkup:
+def get_main_menu_keyboard() -> ReplyKeyboardMarkup:
+    """
+    Fixed persistent bottom reply keyboard.
+    Stays permanently anchored at the bottom of the user's chat screen.
+    """
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [
+                KeyboardButton(text="📱 Link Social Account"),
+                KeyboardButton(text="🔗 Submit Clip"),
+            ],
+            [
+                KeyboardButton(text="📊 Stats"),
+                KeyboardButton(text="🚀 Progress"),
+            ],
+            [
+                KeyboardButton(text="💳 Payment"),
+                KeyboardButton(text="📁 Submissions"),
+            ],
+            [
+                KeyboardButton(text="🏆 Leaderboard"),
+                KeyboardButton(text="💰 Rates / Payouts"),
+            ],
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="Select an option below...",
+    )
+
+def get_main_reply_keyboard() -> ReplyKeyboardMarkup:
+    return get_main_menu_keyboard()
+
+def get_cancel_reply_keyboard() -> ReplyKeyboardMarkup:
+    """
+    Reply keyboard displayed when the bot is waiting for text input.
+    Allows user to abort the input with one tap.
+    """
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="❌ Cancel & Back to Menu")]
+        ],
+        resize_keyboard=True,
+        is_persistent=True,
+        input_field_placeholder="Enter requested info or tap Cancel...",
+    )
+
+def get_main_menu_inline_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="📱 Link Social Account", callback_data="menu_register")],
+            [
+                InlineKeyboardButton(text="📱 Link Social Account", callback_data="menu_register"),
+                InlineKeyboardButton(text="🔗 Submit Clip", callback_data="sub_new"),
+            ],
             [
                 InlineKeyboardButton(text="📊 Stats", callback_data="menu_stats"),
                 InlineKeyboardButton(text="🚀 Progress", callback_data="menu_progress"),
             ],
             [
                 InlineKeyboardButton(text="💳 Payment", callback_data="menu_payment"),
-                InlineKeyboardButton(text="🔗 Submission Links", callback_data="menu_submissions"),
+                InlineKeyboardButton(text="📁 Submissions", callback_data="menu_submissions"),
             ],
             [
                 InlineKeyboardButton(text="🏆 Leaderboard", callback_data="menu_leaderboard"),

@@ -248,6 +248,42 @@ export default function App() {
     loadData();
   };
 
+  const handleMarkSubmissionPaid = async (sub) => {
+    try {
+      const res = await AdminAPI.markSubmissionPaid(sub.id);
+      addToast(
+        res.message || `Submission #${sub.id} marked as paid! Telegram notification sent.`,
+        'success'
+      );
+      loadData();
+    } catch (err) {
+      console.error('Mark submission paid error:', err);
+      addToast(err.response?.data?.detail || 'Failed to mark submission as paid.', 'error');
+    }
+  };
+
+  const handleMarkUserPaid = async (user) => {
+    const name = user.telegram_username || user.chat_id;
+    if (
+      !window.confirm(
+        `Are you sure you want to mark all pending approved clips as paid for ${name} (${Number(user.pending_payout || 0).toFixed(2)} ETB)?\n\nThis will send a Telegram confirmation DM to the clipper.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await AdminAPI.markUserPaid(user.chat_id);
+      addToast(
+        res.message || `Marked ${res.paid_count} submissions as paid for ${name}!`,
+        'success'
+      );
+      loadData();
+    } catch (err) {
+      console.error('Mark user submissions paid error:', err);
+      addToast(err.response?.data?.detail || 'Failed to mark payments.', 'error');
+    }
+  };
+
   // --- TELEGRAM MESSAGING (SINGLE & BROADCAST) ---
   const handleSendMessage = async (payload) => {
     const res = await AdminAPI.sendMessage(payload);
@@ -441,6 +477,7 @@ export default function App() {
             onCopy={copyToClipboard}
             onReviewSocial={handleOpenReviewSocial}
             onOpenResetStats={() => setIsResetModalOpen(true)}
+            onMarkUserPaid={handleMarkUserPaid}
           />
         )}
 
@@ -452,6 +489,7 @@ export default function App() {
             onCopy={copyToClipboard}
             selectedUser={selectedUserForSubmissions}
             onClearSelectedUser={() => setSelectedUserForSubmissions(null)}
+            onMarkPaid={handleMarkSubmissionPaid}
           />
         )}
       </main>

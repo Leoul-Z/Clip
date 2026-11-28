@@ -5,20 +5,34 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from bot.config import ADMIN_IDS
 from bot.database import db
-from bot.keyboards import get_back_keyboard, get_main_menu_keyboard
+from bot.keyboards import (
+    get_back_keyboard,
+    get_cancel_reply_keyboard,
+    get_main_reply_keyboard,
+)
 from bot.services.discord import send_discord_notification
 from bot.states import BotStates
 
 async def process_submission_link(message: types.Message, state: FSMContext):
+    from bot.handlers.menu import MENU_BUTTON_TEXTS, handle_menu_option
+
     text = (message.text or "").strip()
+
+    if text in MENU_BUTTON_TEXTS:
+        await state.clear()
+        await state.set_state(BotStates.main_menu)
+        await handle_menu_option(message, text, state)
+        return
+
     parts = text.split(None, 1)
     url_candidate = parts[0]
     inline_caption = parts[1].strip() if len(parts) > 1 else None
 
     if not (url_candidate.startswith("http://") or url_candidate.startswith("https://")) or len(url_candidate) < 10:
         await message.answer(
-            "❌ Invalid link. Please enter a valid URL starting with <code>https://</code> or <code>http://</code>:",
-            reply_markup=get_back_keyboard(),
+            "❌ Invalid link. Please enter a valid URL starting with <code>https://</code> or <code>http://</code>:\n\n"
+            "<i>(Or tap Cancel below to return to the menu)</i>",
+            reply_markup=get_cancel_reply_keyboard(),
         )
         return
 
@@ -30,8 +44,8 @@ async def process_submission_link(message: types.Message, state: FSMContext):
         await message.answer(
             "⚠️ <b>No Linked Social Account!</b>\n\n"
             "You must link at least one social media account before submitting links.\n"
-            "Please tap <b>📱 Link Social Account</b> from the menu first:",
-            reply_markup=get_main_menu_keyboard(),
+            "Please tap <b>📱 Link Social Account</b> from the keyboard below first:",
+            reply_markup=get_main_reply_keyboard(),
         )
         return
 
@@ -53,8 +67,9 @@ async def process_submission_link(message: types.Message, state: FSMContext):
         if not matching_account:
             await message.answer(
                 f"⚠️ You submitted a <b>{detected_plat.title()}</b> link, but you have not linked a {detected_plat.title()} account yet.\n"
-                f"Please link your {detected_plat.title()} account under <b>📱 Link Social Account</b> first!",
-                reply_markup=get_back_keyboard(),
+                f"Please link your {detected_plat.title()} account under <b>📱 Link Social Account</b> first!\n\n"
+                "<i>(Tap Cancel below to return to menu)</i>",
+                reply_markup=get_cancel_reply_keyboard(),
             )
             return
     elif len(user_socials) == 1:
@@ -68,7 +83,7 @@ async def process_submission_link(message: types.Message, state: FSMContext):
                 f"⏳ <b>Account Under Review</b>\n\n"
                 f"Your <b>{matching_account['platform'].title()}</b> account (<code>{matching_account['handle']}</code>) is currently pending admin review.\n\n"
                 f"You will receive a notification here as soon as an admin approves your handle. Once approved, you can immediately submit your clips!",
-                reply_markup=get_back_keyboard(),
+                reply_markup=get_cancel_reply_keyboard(),
             )
             return
         elif acc_status == "rejected":
@@ -76,7 +91,7 @@ async def process_submission_link(message: types.Message, state: FSMContext):
                 f"❌ <b>Account Not Approved</b>\n\n"
                 f"Your <b>{matching_account['platform'].title()}</b> account (<code>{matching_account['handle']}</code>) was not approved by the admin.\n\n"
                 f"Please update or re-link your account under <b>📱 Link Social Account</b> before submitting clips.",
-                reply_markup=get_back_keyboard(),
+                reply_markup=get_cancel_reply_keyboard(),
             )
             return
 
@@ -90,7 +105,7 @@ async def process_submission_link(message: types.Message, state: FSMContext):
         await message.answer(
             f"📝 <b>Link received!</b> (Linked to <b>{matching_account['platform'].title()}</b>: <code>{matching_account['handle']}</code>)\n\n"
             "Now please enter the <b>caption</b> used for this video link:",
-            reply_markup=get_back_keyboard(),
+            reply_markup=get_cancel_reply_keyboard(),
             disable_web_page_preview=True,
         )
         return
@@ -135,8 +150,9 @@ async def submission_account_selected(callback: types.CallbackQuery, state: FSMC
     inline_caption = data.get("inline_caption")
 
     if not link:
+        await state.clear()
         await state.set_state(BotStates.main_menu)
-        await callback.message.edit_text("⚠️ Session expired. Please submit again.", reply_markup=get_main_menu_keyboard())
+        await callback.message.answer("⚠️ Session expired. Please submit again.", reply_markup=get_main_reply_keyboard())
         return
 
     if inline_caption and len(inline_caption) >= 2:
@@ -145,17 +161,27 @@ async def submission_account_selected(callback: types.CallbackQuery, state: FSMC
 
     await state.update_data(social_account_id=sa_id)
     await state.set_state(BotStates.entering_submission_caption)
-    await callback.message.edit_text(
+    await callback.message.answer(
         "📝 Account selected!\n\nNow please enter the <b>caption</b> used for this video link:",
-        reply_markup=get_back_keyboard(),
+        reply_markup=get_cancel_reply_keyboard(),
     )
 
 async def process_submission_caption(message: types.Message, state: FSMContext):
+    from bot.handlers.menu import MENU_BUTTON_TEXTS, handle_menu_option
+
     caption = (message.text or "").strip()
+
+    if caption in MENU_BUTTON_TEXTS:
+        await state.clear()
+        await state.set_state(BotStates.main_menu)
+        await handle_menu_option(message, caption, state)
+        return
+
     if not caption or len(caption) < 2:
         await message.answer(
-            "⚠️ Caption is required. Please write the caption for this video link:",
-            reply_markup=get_back_keyboard(),
+            "⚠️ Caption is required. Please write the caption for this video link:\n\n"
+            "<i>(Or tap Cancel below to return to menu)</i>",
+            reply_markup=get_cancel_reply_keyboard(),
         )
         return
 
@@ -164,10 +190,11 @@ async def process_submission_caption(message: types.Message, state: FSMContext):
     social_account_id = data.get("social_account_id")
 
     if not link or not social_account_id:
+        await state.clear()
         await state.set_state(BotStates.main_menu)
         await message.answer(
             "⚠️ Submission session expired. Please submit your link again from the menu:",
-            reply_markup=get_main_menu_keyboard(),
+            reply_markup=get_main_reply_keyboard(),
         )
         return
 
@@ -242,7 +269,7 @@ async def finalize_submission(
         f"🔗 <b>Link:</b> <a href=\"{html.escape(link)}\">{html.escape(link)}</a>"
         f"{caption_html}\n"
         f"📌 <b>Status:</b> Pending Review\n\n"
-        f"You can view all your submissions anytime under <b>🔗 Submission Links</b>.",
-        reply_markup=get_main_menu_keyboard(),
+        f"You can view all your submissions anytime under <b>📁 Submissions</b> on the menu below.",
+        reply_markup=get_main_reply_keyboard(),
         disable_web_page_preview=True,
     )
