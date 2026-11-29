@@ -12,7 +12,7 @@ from starlette.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from backend.auth import get_admin_token, get_current_admin, set_active_admin_password, verify_admin_password
-from backend.config import ADMIN_PORTAL_PASSWORD, CORS_ORIGINS, PORT
+from backend.config import ADMIN_PORTAL_PASSWORD, BOT_TOKEN, CORS_ORIGINS, PORT
 from backend.database import backend_db
 from backend.telegram import get_telegram_chat, send_telegram_message
 
@@ -170,33 +170,44 @@ async def sync_telegram_usernames(_: bool = Depends(get_current_admin)):
     Updates current_username and username_changed_at in the database.
     Does NOT remove or overwrite the original registered username.
     """
+    if not BOT_TOKEN:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="BOT_TOKEN is not configured on the backend server.",
+        )
+
     users = await backend_db.get_users()
+    sem = asyncio.Semaphore(5)
+
+    async def fetch_user_tg(u):
+        chat_id = u["chat_id"]
+        async with sem:
+            try:
+                chat_info = await get_telegram_chat(chat_id)
+                await asyncio.sleep(0.05)
+                return u, chat_info
+            except Exception as e:
+                logging.warning(f"Error checking username for {chat_id}: {e}")
+                return u, None
+
+    results = []
+    if users:
+        results = await asyncio.gather(*(fetch_user_tg(u) for u in users))
+
     checked_count = 0
     changed_count = 0
 
-    sem = asyncio.Semaphore(5)
-
-    async def check_user(u):
-        nonlocal checked_count, changed_count
+    for u, chat_info in results:
+        if not chat_info:
+            continue
+        checked_count += 1
         chat_id = u["chat_id"]
-        reg_username = (u.get("telegram_username") or "").strip()
-        if not reg_username.startswith("@"):
-            reg_username = f"@{reg_username}"
-
-        async with sem:
-            chat_info = await get_telegram_chat(chat_id)
-            if chat_info:
-                checked_count += 1
-                tg_raw = chat_info.get("username")
-                current_uname = f"@{tg_raw}" if tg_raw else "@no_username"
-                await backend_db.update_user_current_username(chat_id, current_uname)
-                if current_uname.lower() != reg_username.lower():
-                    changed_count += 1
-            await asyncio.sleep(0.05)
-
-    tasks = [check_user(u) for u in users]
-    if tasks:
-        await asyncio.gather(*tasks)
+        reg_username = (u.get("telegram_username") or "").strip().lstrip("@")
+        tg_raw = chat_info.get("username")
+        current_uname = f"@{tg_raw}" if tg_raw else "@no_username"
+        await backend_db.update_user_current_username(chat_id, current_uname)
+        if reg_username and current_uname.lstrip("@").lower() != reg_username.lower():
+            changed_count += 1
 
     return {
         "message": f"Checked {checked_count} clippers on Telegram. {changed_count} clippers have changed their username.",

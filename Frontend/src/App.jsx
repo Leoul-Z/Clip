@@ -293,7 +293,12 @@ export default function App() {
       loadData();
     } catch (err) {
       console.error('Sync usernames error:', err);
-      addToast(err.response?.data?.detail || 'Failed to sync usernames from Telegram.', 'error');
+      const detail = err.response?.data?.detail;
+      const status = err.response?.status;
+      addToast(
+        detail || (status ? `Failed to sync usernames (HTTP ${status}).` : 'Failed to sync usernames from Telegram.'),
+        'error'
+      );
     } finally {
       setIsSyncingUsernames(false);
     }
