@@ -329,12 +329,6 @@ export default function UsersManager({
                             {rawUsername || 'Anonymous'}
                           </span>
                         )}
-                        <span
-                          className="text-[10px] text-neutral-500 font-mono bg-neutral-100 px-1.5 py-0.2 rounded border border-neutral-200 shrink-0"
-                          title="Original registered username (permanently preserved)"
-                        >
-                          🔒 Registered
-                        </span>
                         <div className="flex h-4 w-4 flex-none items-center justify-center rounded-full bg-brand-primary">
                           <svg className="text-[10px]" width="1em" height="1em" viewBox="0 0 24 24">
                             <path
@@ -344,10 +338,30 @@ export default function UsersManager({
                           </svg>
                         </div>
                         {u.is_username_changed && (
-                          <span className="text-[10px] font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-full px-2 py-0.5 flex items-center gap-1 shadow-2xs shrink-0">
+                          <div
+                            className="flex items-center gap-1.5 rounded-md bg-amber-100 border border-amber-300 px-2 py-0.5 shadow-2xs shrink-0"
+                            title={`Registered as ${rawUsername}, changed on Telegram to ${u.current_username}`}
+                          >
                             <span className="h-1.5 w-1.5 rounded-full bg-amber-600 animate-pulse" />
-                            Username Changed
-                          </span>
+                            <span className="text-[11px] font-semibold text-amber-900">
+                              Changed to:
+                            </span>
+                            {u.current_username && u.current_username !== '@no_username' ? (
+                              <a
+                                href={`https://t.me/${u.current_username.replace(/^@/, '')}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-[12px] font-mono font-bold text-amber-950 underline hover:text-amber-700"
+                                title="Open new Telegram account"
+                              >
+                                {u.current_username}
+                              </a>
+                            ) : (
+                              <span className="text-[11px] italic font-bold text-error-700">
+                                No @username
+                              </span>
+                            )}
+                          </div>
                         )}
                         {socials.some((sa) => sa.status === 'pending') && (
                           <span className="text-[10px] font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5 flex items-center gap-1 border border-amber-300 shrink-0">
@@ -357,30 +371,9 @@ export default function UsersManager({
                         )}
                       </div>
 
-                      {/* Subtitle: ID & Current Telegram Username */}
+                      {/* Subtitle: ID */}
                       <div className="flex items-center gap-2 text-monospace-caption font-monospace-caption text-subtext-color flex-wrap mt-0.5">
                         <span>ID {u.chat_id}</span>
-                        {u.is_username_changed && (
-                          <>
-                            <span>•</span>
-                            <div className="flex items-center gap-1 text-caption font-caption text-amber-900 font-semibold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                              <span>Now on Telegram:</span>
-                              {u.current_username && u.current_username !== '@no_username' ? (
-                                <a
-                                  href={`https://t.me/${u.current_username.replace(/^@/, '')}`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="text-amber-900 hover:text-amber-700 underline font-mono font-bold"
-                                  title="Open current Telegram profile"
-                                >
-                                  {u.current_username}
-                                </a>
-                              ) : (
-                                <span className="italic text-error-700 font-sans font-medium">No @username set</span>
-                              )}
-                            </div>
-                          </>
-                        )}
                       </div>
                     </div>
                   </div>
