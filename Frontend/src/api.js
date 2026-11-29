@@ -67,6 +67,14 @@ export const AdminAPI = {
     const res = await api.delete(`/api/admin/users/${chatId}`);
     return res.data;
   },
+  syncUsernames: async () => {
+    const res = await api.post('/api/admin/users/sync-usernames');
+    return res.data;
+  },
+  syncSingleUsername: async (chatId) => {
+    const res = await api.post(`/api/admin/users/${chatId}/sync-username`);
+    return res.data;
+  },
 
   // Social Accounts CRUD
   addSocial: async (chatId, data) => {

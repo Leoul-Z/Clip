@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from backend.auth import get_admin_token, get_current_admin, set_active_admin_password, verify_admin_password
 from backend.config import ADMIN_PORTAL_PASSWORD, CORS_ORIGINS, PORT
 from backend.database import backend_db
-from backend.telegram import send_telegram_message
+from backend.telegram import get_telegram_chat, send_telegram_message
 
 logging.basicConfig(level=logging.INFO)
 
@@ -161,6 +161,62 @@ async def update_user(chat_id: int, body: UpdateUserRequest, _: bool = Depends(g
 async def delete_user(chat_id: int, _: bool = Depends(get_current_admin)):
     success = await backend_db.delete_user(chat_id)
     return {"success": success, "message": "User deleted"}
+
+@app.post("/api/admin/users/sync-usernames")
+async def sync_telegram_usernames(_: bool = Depends(get_current_admin)):
+    """
+    Checks all clippers directly via Telegram Bot API (getChat)
+    to detect if any clipper changed their Telegram username or removed it.
+    Updates current_username and username_changed_at in the database.
+    Does NOT remove or overwrite the original registered username.
+    """
+    users = await backend_db.get_users()
+    checked_count = 0
+    changed_count = 0
+
+    sem = asyncio.Semaphore(5)
+
+    async def check_user(u):
+        nonlocal checked_count, changed_count
+        chat_id = u["chat_id"]
+        reg_username = (u.get("telegram_username") or "").strip()
+        if not reg_username.startswith("@"):
+            reg_username = f"@{reg_username}"
+
+        async with sem:
+            chat_info = await get_telegram_chat(chat_id)
+            if chat_info:
+                checked_count += 1
+                tg_raw = chat_info.get("username")
+                current_uname = f"@{tg_raw}" if tg_raw else "@no_username"
+                await backend_db.update_user_current_username(chat_id, current_uname)
+                if current_uname.lower() != reg_username.lower():
+                    changed_count += 1
+            await asyncio.sleep(0.05)
+
+    tasks = [check_user(u) for u in users]
+    if tasks:
+        await asyncio.gather(*tasks)
+
+    return {
+        "message": f"Checked {checked_count} clippers on Telegram. {changed_count} clippers have changed their username.",
+        "checked": checked_count,
+        "changed": changed_count,
+    }
+
+@app.post("/api/admin/users/{chat_id}/sync-username")
+async def sync_single_user_username(chat_id: int, _: bool = Depends(get_current_admin)):
+    chat_info = await get_telegram_chat(chat_id)
+    if not chat_info:
+        raise HTTPException(status_code=400, detail="Could not retrieve Telegram profile for this chat ID.")
+    tg_raw = chat_info.get("username")
+    current_uname = f"@{tg_raw}" if tg_raw else "@no_username"
+    await backend_db.update_user_current_username(chat_id, current_uname)
+    return {
+        "chat_id": chat_id,
+        "current_username": current_uname,
+        "message": f"Updated current Telegram username to {current_uname}"
+    }
 
 @app.post("/api/admin/users/{chat_id}/socials")
 async def add_social_for_user(chat_id: int, body: CreateSocialRequest, _: bool = Depends(get_current_admin)):

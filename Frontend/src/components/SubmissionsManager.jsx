@@ -503,9 +503,19 @@ export default function SubmissionsManager({
                     <div className="flex min-w-[0px] items-start gap-3">
                       {getPlatformIcon(sub.platform)}
                       <div className="flex min-w-[0px] flex-col items-start grow">
-                        <span className="w-full text-body-bold font-body-bold text-default-font truncate">
-                          {cleanHandle}
-                        </span>
+                        <div className="flex items-center gap-1.5 w-full flex-wrap">
+                          <span className="text-body-bold font-body-bold text-default-font truncate">
+                            {cleanHandle}
+                          </span>
+                          {sub.is_username_changed && (
+                            <span
+                              className="text-[10px] text-amber-900 bg-amber-100 border border-amber-300 rounded px-1.5 py-0.2 font-semibold"
+                              title={`Registered as: ${sub.telegram_username} | Current Telegram handle: ${sub.current_username}`}
+                            >
+                              now {sub.current_username || 'no username'}
+                            </span>
+                          )}
+                        </div>
                         <a
                           href={sub.link}
                           target="_blank"

@@ -20,14 +20,21 @@ class UsernameLockMiddleware(BaseMiddleware):
             if not registered_username.startswith("@"):
                 registered_username = f"@{registered_username}"
 
-            current_username = f"@{tg_user.username}" if tg_user.username else None
+            current_username = f"@{tg_user.username}" if tg_user and tg_user.username else "@no_username"
+
+            # Always track the real-time Telegram username in the database for admin portal
+            try:
+                await db.update_user_current_username(tg_user.id, current_username)
+            except Exception:
+                pass
 
             # If the user changed or removed their Telegram username
-            if not current_username or current_username.lower() != registered_username.lower():
+            if current_username.lower() != registered_username.lower():
+                display_current = current_username if current_username != "@no_username" else "None"
                 blocked_msg = (
                     f"⛔ <b>Access Blocked!</b>\n\n"
                     f"You originally registered as <b>{html.escape(registered_username)}</b>, "
-                    f"but your current Telegram username is <b>{html.escape(current_username or 'None')}</b>.\n\n"
+                    f"but your current Telegram username is <b>{html.escape(display_current)}</b>.\n\n"
                     f"To protect your stats, submissions, and payments, the bot will not work until you "
                     f"change your Telegram username back to <b>{html.escape(registered_username)}</b>.\n\n"
                     f"👉 <i>Go to Telegram Settings → Edit Profile → Username and change it back to <b>{html.escape(registered_username)}</b>.</i>"

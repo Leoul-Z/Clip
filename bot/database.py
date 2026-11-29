@@ -92,6 +92,18 @@ class Database:
                             ) THEN 
                                 ALTER TABLE submissions ADD COLUMN paid_at TIMESTAMP NULL;
                             END IF; 
+                            IF NOT EXISTS (
+                                SELECT 1 FROM information_schema.columns 
+                                WHERE table_name='users' AND column_name='current_username'
+                            ) THEN 
+                                ALTER TABLE users ADD COLUMN current_username VARCHAR(64) DEFAULT NULL;
+                            END IF; 
+                            IF NOT EXISTS (
+                                SELECT 1 FROM information_schema.columns 
+                                WHERE table_name='users' AND column_name='username_changed_at'
+                            ) THEN 
+                                ALTER TABLE users ADD COLUMN username_changed_at TIMESTAMP NULL;
+                            END IF; 
                         END $$;
                     """)
             except Exception as e:
@@ -164,6 +176,12 @@ class Database:
                         await db.execute("ALTER TABLE submissions ADD COLUMN payment_status TEXT DEFAULT 'pending'")
                     if "paid_at" not in columns:
                         await db.execute("ALTER TABLE submissions ADD COLUMN paid_at TIMESTAMP DEFAULT NULL")
+                async with db.execute("PRAGMA table_info(users)") as cur:
+                    columns = [row[1] for row in await cur.fetchall()]
+                    if "current_username" not in columns:
+                        await db.execute("ALTER TABLE users ADD COLUMN current_username TEXT DEFAULT NULL")
+                    if "username_changed_at" not in columns:
+                        await db.execute("ALTER TABLE users ADD COLUMN username_changed_at TIMESTAMP DEFAULT NULL")
                 await db.commit()
             logging.info(" Connected to local SQLite database (bot_database.db).")
 
@@ -180,6 +198,8 @@ class Database:
                         u.id,
                         u.chat_id,
                         u.telegram_username,
+                        u.current_username,
+                        u.username_changed_at,
                         u.payment_details,
                         u.payment_details AS payment_info,
                         COALESCE(SUM(s.views), 0)::INTEGER AS views,
@@ -189,11 +209,17 @@ class Database:
                     FROM users u
                     LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
                     WHERE u.chat_id = $1
-                    GROUP BY u.id, u.chat_id, u.telegram_username, u.payment_details
+                    GROUP BY u.id, u.chat_id, u.telegram_username, u.current_username, u.username_changed_at, u.payment_details
                     """,
                     chat_id,
                 )
-                return dict(row) if row else None
+                if row:
+                    res = dict(row)
+                    reg_u = (res.get("telegram_username") or "").strip()
+                    curr_u = (res.get("current_username") or "").strip()
+                    res["is_username_changed"] = bool(curr_u and reg_u and (curr_u.lower() != reg_u.lower()))
+                    return res
+                return None
         else:
             import aiosqlite
             async with aiosqlite.connect(self.db_path) as db:
@@ -203,6 +229,8 @@ class Database:
                         u.id,
                         u.chat_id,
                         u.telegram_username,
+                        u.current_username,
+                        u.username_changed_at,
                         u.payment_details,
                         COALESCE(SUM(s.views), 0) AS views,
                         COALESCE(SUM(s.payment_amount), 0.0) AS money,
@@ -211,24 +239,66 @@ class Database:
                     FROM users u
                     LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
                     WHERE u.chat_id = ?
-                    GROUP BY u.id, u.chat_id, u.telegram_username, u.payment_details
+                    GROUP BY u.id, u.chat_id, u.telegram_username, u.current_username, u.username_changed_at, u.payment_details
                     """,
                     (chat_id,),
                 ) as cursor:
                     row = await cursor.fetchone()
                     if row:
+                        reg_u = (row[2] or "").strip()
+                        curr_u = (row[3] or "").strip()
+                        is_changed = bool(curr_u and reg_u and (curr_u.lower() != reg_u.lower()))
                         return {
                             "id": row[0],
                             "chat_id": row[1],
                             "telegram_username": row[2],
-                            "payment_details": row[3],
-                            "payment_info": row[3],
-                            "views": row[4],
-                            "money": row[5],
-                            "paid_money": row[6],
-                            "pending_money": row[7],
+                            "current_username": row[3],
+                            "username_changed_at": row[4],
+                            "payment_details": row[5],
+                            "payment_info": row[5],
+                            "views": row[6],
+                            "money": row[7],
+                            "paid_money": row[8],
+                            "pending_money": row[9],
+                            "is_username_changed": is_changed,
                         }
                     return None
+
+    async def update_user_current_username(self, chat_id: int, current_username: str | None) -> bool:
+        norm_current = (current_username or "").strip()
+        if not norm_current:
+            norm_current = "@no_username"
+        elif not norm_current.startswith("@") and norm_current != "@no_username":
+            norm_current = f"@{norm_current}"
+
+        if self.is_postgres:
+            async with self.pool.acquire() as conn:
+                await conn.execute("""
+                    UPDATE users
+                    SET current_username = $2,
+                        username_changed_at = CASE 
+                            WHEN LOWER($2) != LOWER(COALESCE(telegram_username, '')) 
+                            THEN COALESCE(username_changed_at, NOW())
+                            ELSE NULL 
+                        END
+                    WHERE chat_id = $1
+                """, chat_id, norm_current)
+                return True
+        else:
+            import aiosqlite
+            async with aiosqlite.connect(self.db_path) as db:
+                await db.execute("""
+                    UPDATE users
+                    SET current_username = ?,
+                        username_changed_at = CASE 
+                            WHEN LOWER(?) != LOWER(COALESCE(telegram_username, '')) 
+                            THEN COALESCE(username_changed_at, CURRENT_TIMESTAMP)
+                            ELSE NULL 
+                        END
+                    WHERE chat_id = ?
+                """, (norm_current, norm_current, chat_id))
+                await db.commit()
+                return True
 
     async def update_payment_info(self, chat_id: int, payment_details: str):
         if self.is_postgres:

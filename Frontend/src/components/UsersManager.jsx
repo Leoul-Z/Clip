@@ -9,6 +9,8 @@ export default function UsersManager({
   onReviewSocial,
   onOpenResetStats,
   onMarkUserPaid,
+  onSyncUsernames,
+  isSyncingUsernames = false,
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -19,13 +21,21 @@ export default function UsersManager({
   const filteredUsers = users.filter((u) => {
     const q = search.trim().toLowerCase();
     const uname = (u.telegram_username || '').toLowerCase();
+    const currUname = (u.current_username || '').toLowerCase();
     const cid = String(u.chat_id || '');
     const bank = (u.payment_details || '').toLowerCase();
     const handles = (u.social_accounts || []).map((sa) => (sa.handle || '').toLowerCase()).join(' ');
 
-    const matchesSearch = !q || uname.includes(q) || cid.includes(q) || bank.includes(q) || handles.includes(q);
+    const matchesSearch =
+      !q ||
+      uname.includes(q) ||
+      currUname.includes(q) ||
+      cid.includes(q) ||
+      bank.includes(q) ||
+      handles.includes(q);
     if (!matchesSearch) return false;
 
+    if (filter === 'username_changed') return u.is_username_changed;
     if (filter === 'has_pending_socials') return (u.social_accounts || []).some((sa) => sa.status === 'pending');
     if (filter === 'has_bank') return u.payment_details && u.payment_details.trim().length > 0;
     if (filter === 'missing_bank') return !u.payment_details || u.payment_details.trim().length === 0;
@@ -155,6 +165,9 @@ export default function UsersManager({
             className="text-body font-body text-default-font bg-transparent focus:outline-none pr-5 cursor-pointer appearance-none"
           >
             <option value="all">All clippers</option>
+            <option value="username_changed">
+              ⚠️ Username changed ({users.filter((u) => u.is_username_changed).length})
+            </option>
             <option value="has_pending_socials">With pending accounts</option>
             <option value="has_bank">With bank info</option>
             <option value="missing_bank">Missing bank info</option>
@@ -177,6 +190,36 @@ export default function UsersManager({
             />
           </svg>
         </div>
+
+        {/* Sync / Check Telegram Usernames */}
+        {onSyncUsernames && (
+          <button
+            type="button"
+            onClick={onSyncUsernames}
+            disabled={isSyncingUsernames}
+            className="flex items-center gap-1.5 rounded-sm border border-solid border-neutral-border bg-default-background hover:bg-neutral-50 text-neutral-700 px-3 py-2 transition cursor-pointer select-none shrink-0"
+            title="Query Telegram API to check if any clipper changed their username"
+          >
+            <svg
+              className={`text-[14px] ${isSyncingUsernames ? 'animate-spin text-brand-primary' : ''}`}
+              width="1em"
+              height="1em"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="text-body font-body font-medium whitespace-nowrap">
+              {isSyncingUsernames ? 'Checking...' : 'Check usernames'}
+            </span>
+          </button>
+        )}
 
         {/* Show Passwords Toggle */}
         <button
@@ -252,21 +295,32 @@ export default function UsersManager({
                   {/* User Avatar & Identity */}
                   <div className="flex items-center gap-3 min-w-0 grow">
                     {/* Initial Avatar */}
-                    <div className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-brand-100">
-                      <span className="text-body-bold font-body-bold text-brand-700">
-                        {initialLetter}
-                      </span>
+                    <div className="relative">
+                      <div className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-brand-100">
+                        <span className="text-body-bold font-body-bold text-brand-700">
+                          {initialLetter}
+                        </span>
+                      </div>
+                      {u.is_username_changed && (
+                        <div
+                          className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-amber-500 border-2 border-white flex items-center justify-center text-[9px] text-white font-bold"
+                          title="Telegram username was changed after registration"
+                        >
+                          !
+                        </div>
+                      )}
                     </div>
 
                     {/* Username & ID */}
                     <div className="flex flex-col items-start min-w-0">
-                      <div className="flex items-center gap-1.5 max-w-full">
+                      <div className="flex items-center gap-1.5 max-w-full flex-wrap">
                         {tgLink ? (
                           <a
                             href={tgLink}
                             target="_blank"
                             rel="noreferrer"
                             className="text-body-bold font-body-bold text-default-font hover:text-brand-primary transition truncate"
+                            title="Original registered Telegram username (locked in portal)"
                           >
                             {rawUsername || 'Anonymous'}
                           </a>
@@ -275,6 +329,12 @@ export default function UsersManager({
                             {rawUsername || 'Anonymous'}
                           </span>
                         )}
+                        <span
+                          className="text-[10px] text-neutral-500 font-mono bg-neutral-100 px-1.5 py-0.2 rounded border border-neutral-200 shrink-0"
+                          title="Original registered username (permanently preserved)"
+                        >
+                          🔒 Registered
+                        </span>
                         <div className="flex h-4 w-4 flex-none items-center justify-center rounded-full bg-brand-primary">
                           <svg className="text-[10px]" width="1em" height="1em" viewBox="0 0 24 24">
                             <path
@@ -283,16 +343,45 @@ export default function UsersManager({
                             />
                           </svg>
                         </div>
+                        {u.is_username_changed && (
+                          <span className="text-[10px] font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-full px-2 py-0.5 flex items-center gap-1 shadow-2xs shrink-0">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-600 animate-pulse" />
+                            Username Changed
+                          </span>
+                        )}
                         {socials.some((sa) => sa.status === 'pending') && (
-                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5 flex items-center gap-1 border border-amber-300">
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 rounded-full px-2 py-0.5 flex items-center gap-1 border border-amber-300 shrink-0">
                             <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
                             Pending Account
                           </span>
                         )}
                       </div>
-                      <span className="w-full text-monospace-caption font-monospace-caption text-subtext-color">
-                        ID {u.chat_id}
-                      </span>
+
+                      {/* Subtitle: ID & Current Telegram Username */}
+                      <div className="flex items-center gap-2 text-monospace-caption font-monospace-caption text-subtext-color flex-wrap mt-0.5">
+                        <span>ID {u.chat_id}</span>
+                        {u.is_username_changed && (
+                          <>
+                            <span>•</span>
+                            <div className="flex items-center gap-1 text-caption font-caption text-amber-900 font-semibold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                              <span>Now on Telegram:</span>
+                              {u.current_username && u.current_username !== '@no_username' ? (
+                                <a
+                                  href={`https://t.me/${u.current_username.replace(/^@/, '')}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-amber-900 hover:text-amber-700 underline font-mono font-bold"
+                                  title="Open current Telegram profile"
+                                >
+                                  {u.current_username}
+                                </a>
+                              ) : (
+                                <span className="italic text-error-700 font-sans font-medium">No @username set</span>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
 

@@ -34,6 +34,7 @@ export default function App() {
   const [submissions, setSubmissions] = useState([]);
   const [rates, setRates] = useState({ youtube: 60, tiktok: 60, twitter: 45, instagram: 40 });
   const [toasts, setToasts] = useState([]);
+  const [isSyncingUsernames, setIsSyncingUsernames] = useState(false);
 
   // Modal states
   const [editingUser, setEditingUser] = useState(null);
@@ -284,6 +285,20 @@ export default function App() {
     }
   };
 
+  const handleSyncUsernames = async () => {
+    setIsSyncingUsernames(true);
+    try {
+      const res = await AdminAPI.syncUsernames();
+      addToast(res.message || 'Telegram usernames checked successfully!', 'success');
+      loadData();
+    } catch (err) {
+      console.error('Sync usernames error:', err);
+      addToast(err.response?.data?.detail || 'Failed to sync usernames from Telegram.', 'error');
+    } finally {
+      setIsSyncingUsernames(false);
+    }
+  };
+
   // --- TELEGRAM MESSAGING (SINGLE & BROADCAST) ---
   const handleSendMessage = async (payload) => {
     const res = await AdminAPI.sendMessage(payload);
@@ -397,6 +412,14 @@ export default function App() {
                   title={`${stats.pending_social_accounts} pending social accounts review`}
                 />
               )}
+              {users.some((u) => u.is_username_changed) && (
+                <span
+                  className="text-[10px] font-bold text-amber-900 bg-amber-100 rounded-full px-1.5 py-0.2 border border-amber-300"
+                  title={`${users.filter((u) => u.is_username_changed).length} clippers changed their Telegram username`}
+                >
+                  {users.filter((u) => u.is_username_changed).length} changed
+                </span>
+              )}
             </div>
 
             <div
@@ -478,6 +501,8 @@ export default function App() {
             onReviewSocial={handleOpenReviewSocial}
             onOpenResetStats={() => setIsResetModalOpen(true)}
             onMarkUserPaid={handleMarkUserPaid}
+            onSyncUsernames={handleSyncUsernames}
+            isSyncingUsernames={isSyncingUsernames}
           />
         )}
 
