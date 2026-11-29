@@ -142,7 +142,7 @@ class BackendDatabase:
                         (SELECT COALESCE(SUM(payment_amount), 0.0)::FLOAT FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending') AS pending_payments,
                         (SELECT COALESCE(SUM(payment_amount), 0.0)::FLOAT FROM submissions WHERE status = 'approved' AND payment_status = 'paid') AS completed_payments,
                         (SELECT COUNT(*) FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending' AND payment_amount > 0) AS pending_payment_submissions,
-                        (SELECT COUNT(*) FROM users WHERE current_username IS NOT NULL AND LOWER(current_username) != LOWER(COALESCE(telegram_username, ''))) AS changed_username_users
+                        (SELECT COUNT(*) FROM users WHERE current_username IS NOT NULL AND LOWER(LTRIM(current_username, '@')) != LOWER(LTRIM(COALESCE(telegram_username, ''), '@'))) AS changed_username_users
                 """)
                 return dict(row) if row else {}
         else:
@@ -163,7 +163,7 @@ class BackendDatabase:
                         (SELECT COALESCE(SUM(payment_amount), 0.0) FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending') AS pending_payments,
                         (SELECT COALESCE(SUM(payment_amount), 0.0) FROM submissions WHERE status = 'approved' AND payment_status = 'paid') AS completed_payments,
                         (SELECT COUNT(*) FROM submissions WHERE status = 'approved' AND COALESCE(payment_status, 'pending') = 'pending' AND payment_amount > 0) AS pending_payment_submissions,
-                        (SELECT COUNT(*) FROM users WHERE current_username IS NOT NULL AND LOWER(current_username) != LOWER(COALESCE(telegram_username, ''))) AS changed_username_users
+                        (SELECT COUNT(*) FROM users WHERE current_username IS NOT NULL AND LOWER(LTRIM(current_username, '@')) != LOWER(LTRIM(COALESCE(telegram_username, ''), '@'))) AS changed_username_users
                 """) as cur:
                     row = await cur.fetchone()
                     if row:
@@ -305,8 +305,8 @@ class BackendDatabase:
         res = []
         for u in user_list:
             u["social_accounts"] = socials_by_user.get(u["id"], [])
-            reg_u = (u.get("telegram_username") or "").strip()
-            curr_u = (u.get("current_username") or "").strip()
+            reg_u = (u.get("telegram_username") or "").strip().lstrip("@")
+            curr_u = (u.get("current_username") or "").strip().lstrip("@")
             # If current_username is tracked and differs from registered handle (case-insensitive)
             u["is_username_changed"] = bool(
                 curr_u and reg_u and (curr_u.lower() != reg_u.lower())
@@ -325,9 +325,13 @@ class BackendDatabase:
             async with self.pool.acquire() as conn:
                 await conn.execute("""
                     UPDATE users
-                    SET current_username = $2,
+                    SET current_username = CASE
+                            WHEN LOWER(LTRIM($2, '@')) != LOWER(LTRIM(COALESCE(telegram_username, ''), '@'))
+                            THEN $2
+                            ELSE NULL
+                        END,
                         username_changed_at = CASE 
-                            WHEN LOWER($2) != LOWER(COALESCE(telegram_username, '')) 
+                            WHEN LOWER(LTRIM($2, '@')) != LOWER(LTRIM(COALESCE(telegram_username, ''), '@'))
                             THEN COALESCE(username_changed_at, NOW())
                             ELSE NULL 
                         END
@@ -339,14 +343,18 @@ class BackendDatabase:
             async with aiosqlite.connect(self.db_path) as db:
                 await db.execute("""
                     UPDATE users
-                    SET current_username = ?,
+                    SET current_username = CASE
+                            WHEN LOWER(LTRIM(?, '@')) != LOWER(LTRIM(COALESCE(telegram_username, ''), '@'))
+                            THEN ?
+                            ELSE NULL
+                        END,
                         username_changed_at = CASE 
-                            WHEN LOWER(?) != LOWER(COALESCE(telegram_username, '')) 
+                            WHEN LOWER(LTRIM(?, '@')) != LOWER(LTRIM(COALESCE(telegram_username, ''), '@'))
                             THEN COALESCE(username_changed_at, CURRENT_TIMESTAMP)
                             ELSE NULL 
                         END
                     WHERE chat_id = ?
-                """, (norm_current, norm_current, chat_id))
+                """, (norm_current, norm_current, norm_current, chat_id))
                 await db.commit()
                 return True
 
@@ -580,8 +588,8 @@ class BackendDatabase:
                 res = []
                 for r in rows:
                     item = dict(r)
-                    reg_u = (item.get("telegram_username") or "").strip()
-                    curr_u = (item.get("current_username") or "").strip()
+                    reg_u = (item.get("telegram_username") or "").strip().lstrip("@")
+                    curr_u = (item.get("current_username") or "").strip().lstrip("@")
                     item["is_username_changed"] = bool(curr_u and reg_u and (curr_u.lower() != reg_u.lower()))
                     res.append(item)
                 return res
@@ -616,8 +624,8 @@ class BackendDatabase:
                     rows = await cur.fetchall()
                     res = []
                     for r in rows:
-                        reg_u = (r[3] or "").strip()
-                        curr_u = (r[4] or "").strip()
+                        reg_u = (r[3] or "").strip().lstrip("@")
+                        curr_u = (r[4] or "").strip().lstrip("@")
                         is_changed = bool(curr_u and reg_u and (curr_u.lower() != reg_u.lower()))
                         res.append({
                             "id": r[0], "user_id": r[1], "chat_id": r[2],
