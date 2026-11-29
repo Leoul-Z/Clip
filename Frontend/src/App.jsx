@@ -34,7 +34,6 @@ export default function App() {
   const [submissions, setSubmissions] = useState([]);
   const [rates, setRates] = useState({ youtube: 60, tiktok: 60, twitter: 45, instagram: 40 });
   const [toasts, setToasts] = useState([]);
-  const [isSyncingUsernames, setIsSyncingUsernames] = useState(false);
 
   // Modal states
   const [editingUser, setEditingUser] = useState(null);
@@ -288,25 +287,6 @@ export default function App() {
     }
   };
 
-  const handleSyncUsernames = async () => {
-    setIsSyncingUsernames(true);
-    try {
-      const res = await AdminAPI.syncUsernames();
-      addToast(res.message || 'Telegram usernames checked successfully!', 'success');
-      loadData();
-    } catch (err) {
-      console.error('Sync usernames error:', err);
-      const detail = err.response?.data?.detail;
-      const status = err.response?.status;
-      addToast(
-        detail || (status ? `Failed to sync usernames (HTTP ${status}).` : 'Failed to sync usernames from Telegram.'),
-        'error'
-      );
-    } finally {
-      setIsSyncingUsernames(false);
-    }
-  };
-
   // --- TELEGRAM MESSAGING (SINGLE & BROADCAST) ---
   const handleSendMessage = async (payload) => {
     const res = await AdminAPI.sendMessage(payload);
@@ -509,8 +489,6 @@ export default function App() {
             onReviewSocial={handleOpenReviewSocial}
             onOpenResetStats={() => setIsResetModalOpen(true)}
             onMarkUserPaid={handleMarkUserPaid}
-            onSyncUsernames={handleSyncUsernames}
-            isSyncingUsernames={isSyncingUsernames}
           />
         )}
 

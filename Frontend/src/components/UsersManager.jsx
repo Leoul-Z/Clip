@@ -9,8 +9,6 @@ export default function UsersManager({
   onReviewSocial,
   onOpenResetStats,
   onMarkUserPaid,
-  onSyncUsernames,
-  isSyncingUsernames = false,
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -190,36 +188,6 @@ export default function UsersManager({
             />
           </svg>
         </div>
-
-        {/* Sync / Check Telegram Usernames */}
-        {onSyncUsernames && (
-          <button
-            type="button"
-            onClick={onSyncUsernames}
-            disabled={isSyncingUsernames}
-            className="flex items-center gap-1.5 rounded-sm border border-solid border-neutral-border bg-default-background hover:bg-neutral-50 text-neutral-700 px-3 py-2 transition cursor-pointer select-none shrink-0"
-            title="Query Telegram API to check if any clipper changed their username"
-          >
-            <svg
-              className={`text-[14px] ${isSyncingUsernames ? 'animate-spin text-brand-primary' : ''}`}
-              width="1em"
-              height="1em"
-              viewBox="0 0 24 24"
-            >
-              <path
-                d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.19"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span className="text-body font-body font-medium whitespace-nowrap">
-              {isSyncingUsernames ? 'Checking...' : 'Check usernames'}
-            </span>
-          </button>
-        )}
 
         {/* Show Passwords Toggle */}
         <button
