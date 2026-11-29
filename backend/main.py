@@ -177,14 +177,14 @@ async def sync_telegram_usernames(_: bool = Depends(get_current_admin)):
         )
 
     users = await backend_db.get_users()
-    sem = asyncio.Semaphore(5)
+    sem = asyncio.Semaphore(10)
 
     async def fetch_user_tg(u):
         chat_id = u["chat_id"]
         async with sem:
             try:
                 chat_info = await get_telegram_chat(chat_id)
-                await asyncio.sleep(0.05)
+                await asyncio.sleep(0.02)
                 return u, chat_info
             except Exception as e:
                 logging.warning(f"Error checking username for {chat_id}: {e}")

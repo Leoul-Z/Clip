@@ -93,11 +93,14 @@ export default function App() {
     });
   };
 
-  // Load all data
-  const loadData = useCallback(async () => {
+  // Load all data (automatically syncs Telegram usernames on refresh)
+  const loadData = useCallback(async (syncTelegram = true) => {
     if (!localStorage.getItem('clipper_admin_token')) return;
     setIsRefreshing(true);
     try {
+      if (syncTelegram) {
+        await AdminAPI.syncUsernames().catch(() => null);
+      }
       const [sData, uData, subData, rData] = await Promise.all([
         AdminAPI.getStats(),
         AdminAPI.getUsers(),
