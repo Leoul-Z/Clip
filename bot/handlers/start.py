@@ -1,9 +1,23 @@
 import html
+import logging
 from aiogram import types
 from aiogram.fsm.context import FSMContext
+from bot.config import ADMIN_IDS
 from bot.database import db
 from bot.keyboards import get_main_reply_keyboard
 from bot.states import BotStates
+
+async def notify_admins_new_user(bot, chat_id: int, username: str):
+    msg = (
+        f"🆕 <b>New Clipper Registered!</b>\n\n"
+        f"<b>Username:</b> {html.escape(username)}\n"
+        f"<b>Chat ID:</b> <code>{chat_id}</code>"
+    )
+    for admin_id in ADMIN_IDS:
+        try:
+            await bot.send_message(admin_id, msg)
+        except Exception as e:
+            logging.warning(f"Could not send new user notification to admin {admin_id}: {e}")
 
 async def start_command(message: types.Message, state: FSMContext):
     chat_id = message.chat.id
@@ -25,6 +39,7 @@ async def start_command(message: types.Message, state: FSMContext):
 
     if auto_username:
         await db.upsert_user(chat_id, auto_username)
+        await notify_admins_new_user(message.bot, chat_id, auto_username)
         await state.set_state(BotStates.main_menu)
         await message.answer(
             f"Welcome! 🎉 You were registered automatically as <b>{html.escape(auto_username)}</b>.\n"
@@ -61,6 +76,7 @@ async def process_username(message: types.Message, state: FSMContext):
         return
 
     await db.upsert_user(chat_id, text)
+    await notify_admins_new_user(message.bot, chat_id, text)
 
     await state.set_state(BotStates.main_menu)
     await message.answer(
