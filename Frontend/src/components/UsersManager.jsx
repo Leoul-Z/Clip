@@ -142,7 +142,7 @@ export default function UsersManager({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search @username, chat ID, bank info or email"
+            placeholder="Search @username, chat ID, bank info or handle"
             className="w-full text-body font-body text-default-font placeholder-neutral-400 focus:outline-none bg-transparent"
           />
           {search && (

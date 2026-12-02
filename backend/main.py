@@ -271,14 +271,14 @@ async def review_social(account_id: int, body: ReviewSocialRequest, _: bool = De
                 f"🎉 <b>Social Account Approved!</b>\n\n"
                 f"Your <b>{plat_name}</b> account (<code>{html.escape(handle_val)}</code>) has been approved by the admin.\n"
                 f"{custom_note}\n"
-                f"🚀 You can now submit your video clips posted from this account under <b>🔗 Submit Clip</b>!"
+                f"🚀 You can now submit your video clips posted from this handle under <b>🔗 Submit Clip</b>!"
             )
         elif st == "rejected":
             msg_text = (
                 f"⚠️ <b>Social Account Not Approved</b>\n\n"
                 f"Your <b>{plat_name}</b> account (<code>{html.escape(handle_val)}</code>) was not approved by the admin.\n"
                 f"{custom_note}\n"
-                f"Please verify your email/password and link your account again under <b>📱 Link Social Account</b>."
+                f"Please verify your handle/password and link your account again under <b>📱 Link Social Account</b>."
             )
         else:
             msg_text = (

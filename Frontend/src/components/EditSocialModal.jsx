@@ -73,7 +73,7 @@ export default function EditSocialModal({ isOpen, account, chatId, onClose, onSa
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs font-semibold text-neutral-700">Account Email</label>
+              <label className="block text-xs font-semibold text-neutral-700">Account Handle</label>
               <span className="text-[11px] text-neutral-400 font-medium flex items-center gap-1">
                 <Lock className="w-3 h-3 text-neutral-400" /> Locked by user
               </span>
@@ -84,7 +84,7 @@ export default function EditSocialModal({ isOpen, account, chatId, onClose, onSa
               value={handle}
               className="w-full px-3.5 py-2.5 bg-neutral-100 border border-neutral-200 rounded-xl text-sm text-neutral-500 font-mono cursor-not-allowed select-all"
             />
-            <p className="text-[11px] text-neutral-400 mt-1">Clippers link and manage their own account emails via Telegram.</p>
+            <p className="text-[11px] text-neutral-400 mt-1">Clippers link and manage their own handles via Telegram.</p>
           </div>
 
           <div>

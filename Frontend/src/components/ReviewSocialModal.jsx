@@ -264,7 +264,7 @@ export default function ReviewSocialModal({
               placeholder={
                 status === 'approved'
                   ? 'e.g. Account verified! You are ready to start submitting clips.'
-                  : 'e.g. Incorrect password or email not found. Please re-check.'
+                  : 'e.g. Incorrect password or handle not found. Please re-check.'
               }
               className="w-full rounded-md border border-solid border-neutral-border bg-white px-3 py-2 text-body font-body text-default-font placeholder-neutral-400 focus:outline-none focus:border-brand-primary"
             />
@@ -300,10 +300,10 @@ export default function ReviewSocialModal({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleQuickNote('Email does not match any existing account.')}
+                    onClick={() => handleQuickNote('Handle does not match any existing channel or profile.')}
                     className="text-[11px] bg-neutral-100 hover:bg-neutral-200 text-neutral-700 px-2 py-0.5 rounded cursor-pointer transition"
                   >
-                    Email Not Found
+                    Handle Not Found
                   </button>
                 </>
               )}

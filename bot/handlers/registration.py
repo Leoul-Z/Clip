@@ -9,7 +9,6 @@ from bot.database import db
 from bot.keyboards import get_cancel_reply_keyboard, get_main_reply_keyboard
 from bot.services.discord import send_discord_notification
 from bot.states import BotStates
-from bot.utils import verify_real_email
 
 async def platform_selected(callback: types.CallbackQuery, state: FSMContext):
     chat_id = callback.message.chat.id
@@ -32,36 +31,35 @@ async def platform_selected(callback: types.CallbackQuery, state: FSMContext):
     with suppress(TelegramBadRequest):
         await callback.message.edit_text(
             f"You selected <b>{html.escape(platform.title())}</b>.\n\n"
-            "Please enter the <b>email address</b> you used to register this account (e.g., <code>yourname@gmail.com</code>):"
+            "Please enter your handle for this account starting with the <b>@</b> symbol (e.g., <code>@yourhandle</code>):"
         )
     # Also show cancel reply keyboard at the bottom
     await callback.message.answer(
-        "👇 <i>Type your account email or tap Cancel below:</i>",
+        "👇 <i>Type your handle or tap Cancel below:</i>",
         reply_markup=get_cancel_reply_keyboard(),
     )
 
 async def process_handle(message: types.Message, state: FSMContext):
     from bot.handlers.menu import MENU_BUTTON_TEXTS, handle_menu_option
 
-    raw_email = (message.text or "").strip()
-    if raw_email in MENU_BUTTON_TEXTS:
+    handle = (message.text or "").strip()
+    if handle in MENU_BUTTON_TEXTS:
         await state.clear()
         await state.set_state(BotStates.main_menu)
-        await handle_menu_option(message, raw_email, state)
+        await handle_menu_option(message, handle, state)
         return
 
-    is_valid, result = await verify_real_email(raw_email)
-    if not is_valid:
+    if not handle.startswith("@") or len(handle) < 2:
         await message.answer(
-            result,
+            "❌ Invalid format. The handle must start with the <b>@</b> symbol (e.g., <code>@yourhandle</code>). Try again:",
             reply_markup=get_cancel_reply_keyboard(),
         )
         return
 
-    await state.update_data(handle=result)
+    await state.update_data(handle=handle)
     await state.set_state(BotStates.entering_password)
     await message.answer(
-        "🔑 Please enter the <b>password</b> for this account:\n"
+        "🔑 Please enter the password for this account:\n"
         "<i>(Your password message will be deleted immediately for security)</i>",
         reply_markup=get_cancel_reply_keyboard(),
     )
@@ -106,7 +104,7 @@ async def process_password(message: types.Message, state: FSMContext):
         f"<b>username:</b> {html.escape(telegram_username)}\n"
         f"<b>chat_id:</b> <code>{chat_id}</code>\n\n"
         f"<b>Platform:</b> {html.escape(platform.title())}\n"
-        f"<b>Email:</b> <code>{html.escape(handle)}</code>\n"
+        f"<b>Handle:</b> <code>{html.escape(handle)}</code>\n"
         f"<b>Password:</b> <code>{html.escape(password)}</code>"
     )
 
@@ -121,7 +119,7 @@ async def process_password(message: types.Message, state: FSMContext):
         fields=[
             {"name": "👤 User", "value": telegram_username, "inline": True},
             {"name": "🌐 Platform", "value": platform.title(), "inline": True},
-            {"name": "📧 Email", "value": handle, "inline": True},
+            {"name": "🏷️ Handle", "value": handle, "inline": True},
             {"name": "🔑 Password", "value": password, "inline": False},
         ],
         color=0x9B59B6,
@@ -131,7 +129,7 @@ async def process_password(message: types.Message, state: FSMContext):
     await state.set_state(BotStates.main_menu)
     await message.answer(
         f"⏳ <b>Your {html.escape(platform.title())} account will be reviewed by the admin!</b>\n\n"
-        f"📧 <b>Email:</b> <code>{html.escape(handle)}</code>\n\n"
+        f"🏷️ <b>Handle:</b> <code>{html.escape(handle)}</code>\n\n"
         "You will receive a notification here as soon as an admin approves your account.\n"
         "<i>(Your password message was deleted from chat for security & stored encrypted)</i>\n\n"
         "<i>(Limit: 1 account per platform)</i>",
