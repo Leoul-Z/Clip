@@ -82,7 +82,7 @@ async def process_submission_link(message: types.Message, state: FSMContext):
             await message.answer(
                 f"⏳ <b>Account Under Review</b>\n\n"
                 f"Your <b>{matching_account['platform'].title()}</b> account (<code>{matching_account['handle']}</code>) is currently pending admin review.\n\n"
-                f"You will receive a notification here as soon as an admin approves your handle. Once approved, you can immediately submit your clips!",
+                f"You will receive a notification here as soon as an admin approves your account. Once approved, you can immediately submit your clips!",
                 reply_markup=get_cancel_reply_keyboard(),
             )
             return

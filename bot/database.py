@@ -981,7 +981,7 @@ class Database:
                         "payment_amount": row[6],
                     }
 
-    async def get_leaderboard(self, limit: int = 5) -> list[dict]:
+    async def get_leaderboard(self, limit: int = 10) -> list[dict]:
         if self.is_postgres:
             async with self.pool.acquire() as conn:
                 rows = await conn.fetch(
@@ -991,9 +991,10 @@ class Database:
                         COALESCE(SUM(s.views), 0)::INTEGER AS views,
                         COALESCE(SUM(s.payment_amount), 0.0)::FLOAT AS money
                     FROM users u
-                    JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
+                    LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
+                    WHERE u.telegram_username IS NOT NULL
                     GROUP BY u.id, u.telegram_username
-                    ORDER BY views DESC, money DESC
+                    ORDER BY views DESC, money DESC, u.id ASC
                     LIMIT $1
                     """,
                     limit,
@@ -1009,9 +1010,10 @@ class Database:
                         COALESCE(SUM(s.views), 0) AS views,
                         COALESCE(SUM(s.payment_amount), 0.0) AS money
                     FROM users u
-                    JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
+                    LEFT JOIN submissions s ON s.user_id = u.id AND s.status = 'approved'
+                    WHERE u.telegram_username IS NOT NULL
                     GROUP BY u.id, u.telegram_username
-                    ORDER BY views DESC, money DESC
+                    ORDER BY views DESC, money DESC, u.id ASC
                     LIMIT ?
                     """,
                     (limit,),

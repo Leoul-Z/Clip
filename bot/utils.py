@@ -1,4 +1,107 @@
 import html
+import re
+import httpx
+
+EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
+
+COMMON_DOMAIN_TYPOS = {
+    "gmial.com": "gmail.com",
+    "gmal.com": "gmail.com",
+    "gmai.com": "gmail.com",
+    "gnail.com": "gmail.com",
+    "gmail.co": "gmail.com",
+    "gmail.con": "gmail.com",
+    "yaho.com": "yahoo.com",
+    "yahooo.com": "yahoo.com",
+    "yahho.com": "yahoo.com",
+    "hotmal.com": "hotmail.com",
+    "hotmial.com": "hotmail.com",
+    "outlok.com": "outlook.com",
+    "outloo.com": "outlook.com",
+    "icoud.com": "icloud.com",
+    "iclod.com": "icloud.com",
+}
+
+DISPOSABLE_EMAIL_DOMAINS = {
+    "example.com", "example.org", "example.net", "test.com", "fake.com",
+    "mailinator.com", "tempmail.com", "temp-mail.org", "guerrillamail.com",
+    "guerrillamail.org", "10minutemail.com", "yopmail.com", "trashmail.com",
+    "throwaway.email", "sharklasers.com", "getnada.com", "dispostable.com",
+    "maildrop.cc", "emailondeck.com", "mohmal.com", "fakeinbox.com",
+    "mintemail.com", "tempail.com", "burnermail.io", "inboxkitten.com",
+}
+
+async def verify_real_email(raw_email: str) -> tuple[bool, str]:
+    """
+    Validates email syntax, rejects disposable/fake/typo domains,
+    and performs a live DNS MX record lookup to verify the domain can receive mail.
+    Returns (is_valid, normalized_email_or_error_message).
+    """
+    email = (raw_email or "").strip().lower()
+
+    if not email or len(email) > 100 or not EMAIL_REGEX.match(email):
+        return (
+            False,
+            "❌ Invalid email format. Please enter a valid email address (e.g., <code>yourname@gmail.com</code>):",
+        )
+
+    local, domain = email.split("@", 1)
+    if len(local) > 64 or ".." in local or ".." in domain or local.startswith(".") or local.endswith("."):
+        return (
+            False,
+            "❌ Invalid email format. Please enter a valid email address (e.g., <code>yourname@gmail.com</code>):",
+        )
+
+    if domain in COMMON_DOMAIN_TYPOS:
+        suggested = COMMON_DOMAIN_TYPOS[domain]
+        return (
+            False,
+            f"⚠️ Did you mean <code>{html.escape(local)}@{suggested}</code>?\n"
+            f"Please check your email spelling and send a valid email address:",
+        )
+
+    if domain in DISPOSABLE_EMAIL_DOMAINS:
+        return (
+            False,
+            "❌ Temporary or fake email addresses are not allowed. Please enter the real email you used to register the account:",
+        )
+
+    # Live DNS MX check via DNS-over-HTTPS (Google DNS, fallback Cloudflare DNS)
+    doh_urls = [
+        ("https://dns.google/resolve", {"name": domain, "type": "MX"}),
+        ("https://cloudflare-dns.com/dns-query", {"name": domain, "type": "MX"}),
+    ]
+    dns_checked = False
+    async with httpx.AsyncClient(timeout=5.0) as client:
+        for url, params in doh_urls:
+            try:
+                resp = await client.get(url, params=params, headers={"Accept": "application/dns-json"})
+                if resp.status_code != 200:
+                    continue
+                data = resp.json()
+                dns_checked = True
+                status_code = data.get("Status")
+                answers = data.get("Answer") or []
+                # MX record type is 15; reject null MX ("0 .")
+                has_valid_mx = any(
+                    ans.get("type") == 15 and str(ans.get("data", "")).strip() not in ("", "0 .", ".")
+                    for ans in answers
+                )
+                if status_code == 0 and has_valid_mx:
+                    return True, email
+                return (
+                    False,
+                    f"❌ The email domain <code>{html.escape(domain)}</code> does not appear to be a real, active email provider.\n"
+                    f"Please enter a real email address (e.g., Gmail, Yahoo, Outlook):",
+                )
+            except Exception:
+                continue
+
+    # If both DNS-over-HTTPS providers are temporarily unreachable, allow valid-syntax email
+    if not dns_checked:
+        return True, email
+
+    return True, email
 
 def mask_username(username: str | None) -> str:
     """

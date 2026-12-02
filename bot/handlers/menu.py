@@ -225,18 +225,18 @@ async def render_submissions_view(chat_id: int):
     return text, keyboard
 
 async def render_leaderboard_view():
-    top_clippers = await db.get_leaderboard(limit=5)
+    top_clippers = await db.get_leaderboard(limit=10)
     if not top_clippers:
         text = (
             "🏆 <b>Clippers Campaign Leaderboard</b>\n\n"
-            "No clippers have registered views or earnings yet.\n"
+            "No clippers have registered yet.\n"
             "Start submitting clips to take the #1 spot!"
         )
     else:
-        medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]
+        medals = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"]
         lines = [
             "🏆 <b>Clippers Campaign Leaderboard</b>",
-            "<i>Top 5 clippers leading the campaign:</i>\n",
+            f"<i>Top {len(top_clippers)} registered clippers:</i>\n",
         ]
         for idx, clipper in enumerate(top_clippers):
             medal = medals[idx] if idx < len(medals) else f"<b>{idx+1}.</b>"

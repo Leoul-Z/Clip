@@ -477,7 +477,7 @@ export default function SubmissionsManager({
                 const viewsCount = parseInt(sub.views, 10) || 0;
                 const payoutAmount = parseFloat(sub.payment_amount) || 0;
                 const cleanHandle = sub.handle
-                  ? `@${sub.handle.replace(/^@/, '')}`
+                  ? (sub.handle.includes('@') ? sub.handle : `@${sub.handle}`)
                   : sub.telegram_username
                   ? `@${sub.telegram_username.replace(/^@/, '')}`
                   : `Chat ID: ${sub.chat_id}`;
@@ -565,17 +565,26 @@ export default function SubmissionsManager({
                               ⏳ Pending
                             </span>
                             {onMarkPaid && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onMarkPaid(sub);
-                                }}
-                                className="text-[10px] text-brand-primary font-bold hover:underline cursor-pointer bg-brand-50 hover:bg-brand-100 border border-brand-200 px-1.5 py-0.2 rounded"
-                                title="Mark as paid and notify clipper via Telegram"
-                              >
-                                Pay
-                              </button>
+                              sub.payment_details && sub.payment_details.trim() ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onMarkPaid(sub);
+                                  }}
+                                  className="text-[10px] text-brand-primary font-bold hover:underline cursor-pointer bg-brand-50 hover:bg-brand-100 border border-brand-200 px-1.5 py-0.2 rounded"
+                                  title="Mark as paid and notify clipper via Telegram"
+                                >
+                                  Pay
+                                </button>
+                              ) : (
+                                <span
+                                  className="text-[10px] text-neutral-400 font-medium bg-neutral-100 border border-neutral-200 px-1.5 py-0.2 rounded cursor-not-allowed whitespace-nowrap"
+                                  title="Cannot pay: clipper has not submitted payment details yet"
+                                >
+                                  No bank info
+                                </span>
+                              )
                             )}
                           </div>
                         )

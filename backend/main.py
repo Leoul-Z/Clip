@@ -271,14 +271,14 @@ async def review_social(account_id: int, body: ReviewSocialRequest, _: bool = De
                 f"🎉 <b>Social Account Approved!</b>\n\n"
                 f"Your <b>{plat_name}</b> account (<code>{html.escape(handle_val)}</code>) has been approved by the admin.\n"
                 f"{custom_note}\n"
-                f"🚀 You can now submit your video clips posted from this handle under <b>➕ Submit Link</b>!"
+                f"🚀 You can now submit your video clips posted from this account under <b>🔗 Submit Clip</b>!"
             )
         elif st == "rejected":
             msg_text = (
                 f"⚠️ <b>Social Account Not Approved</b>\n\n"
                 f"Your <b>{plat_name}</b> account (<code>{html.escape(handle_val)}</code>) was not approved by the admin.\n"
                 f"{custom_note}\n"
-                f"Please verify your handle/password and link your account again under <b>📱 Link Social Account</b>."
+                f"Please verify your email/password and link your account again under <b>📱 Link Social Account</b>."
             )
         else:
             msg_text = (
@@ -302,6 +302,16 @@ async def list_submissions(_: bool = Depends(get_current_admin)):
 
 @app.put("/api/admin/submissions/{submission_id}")
 async def update_submission(submission_id: int, body: UpdateSubmissionRequest, _: bool = Depends(get_current_admin)):
+    if body.payment_status == "paid":
+        exists, pay_info = await backend_db.get_submission_user_payment_details(submission_id)
+        if not exists:
+            raise HTTPException(status_code=404, detail=f"Submission #{submission_id} not found")
+        if not pay_info:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot mark payment as made: this clipper has not submitted their payment details yet.",
+            )
+
     res = await backend_db.update_submission(
         submission_id=submission_id,
         views=body.views,
@@ -365,6 +375,15 @@ async def mark_submission_paid_endpoint(
     body: MarkSubmissionPaidRequest = MarkSubmissionPaidRequest(),
     _: bool = Depends(get_current_admin),
 ):
+    exists, pay_info = await backend_db.get_submission_user_payment_details(submission_id)
+    if not exists:
+        raise HTTPException(status_code=404, detail=f"Submission #{submission_id} not found")
+    if not pay_info:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot mark payment as made: this clipper has not submitted their payment details yet.",
+        )
+
     res = await backend_db.mark_submission_paid(submission_id)
     if not res:
         raise HTTPException(status_code=404, detail=f"Submission #{submission_id} not found")
@@ -395,6 +414,15 @@ async def mark_user_paid_endpoint(
     body: MarkSubmissionPaidRequest = MarkSubmissionPaidRequest(),
     _: bool = Depends(get_current_admin),
 ):
+    exists, pay_info = await backend_db.get_user_payment_details_str(chat_id)
+    if not exists:
+        raise HTTPException(status_code=404, detail="Clipper not found")
+    if not pay_info:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot mark payment as made: this clipper has not submitted their payment details yet.",
+        )
+
     res = await backend_db.mark_user_submissions_paid(chat_id)
     if res.get("affected", 0) == 0:
         return {"success": True, "affected": 0, "total_paid": 0.0, "message": "No pending submissions to pay"}

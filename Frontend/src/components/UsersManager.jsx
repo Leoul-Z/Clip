@@ -142,7 +142,7 @@ export default function UsersManager({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search @username, chat ID, bank info or handle"
+            placeholder="Search @username, chat ID, bank info or email"
             className="w-full text-body font-body text-default-font placeholder-neutral-400 focus:outline-none bg-transparent"
           />
           {search && (
@@ -469,14 +469,23 @@ export default function UsersManager({
                           Payout methods
                         </span>
                         {Number(u.pending_payout || 0) > 0 && onMarkUserPaid && (
-                          <button
-                            type="button"
-                            onClick={() => onMarkUserPaid(u)}
-                            className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2 py-0.5 rounded cursor-pointer transition shadow-2xs"
-                            title="Mark all pending clips as paid and notify user on Telegram"
-                          >
-                            ✓ Pay All ({Number(u.pending_payout).toFixed(2)} ETB)
-                          </button>
+                          u.payment_details && u.payment_details.trim() ? (
+                            <button
+                              type="button"
+                              onClick={() => onMarkUserPaid(u)}
+                              className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-2 py-0.5 rounded cursor-pointer transition shadow-2xs"
+                              title="Mark all pending clips as paid and notify user on Telegram"
+                            >
+                              ✓ Pay All ({Number(u.pending_payout).toFixed(2)} ETB)
+                            </button>
+                          ) : (
+                            <span
+                              className="text-[10px] bg-neutral-100 text-neutral-400 border border-neutral-200 font-semibold px-2 py-0.5 rounded cursor-not-allowed"
+                              title="Cannot pay: clipper has not submitted payment details yet"
+                            >
+                              No payment info
+                            </span>
+                          )
                         )}
                       </div>
                       {payoutMethods.length > 1 && (

@@ -722,6 +722,50 @@ class BackendDatabase:
                         "chat_id": row[10], "telegram_username": row[11], "payment_details": row[12]
                     }
 
+    async def get_submission_user_payment_details(self, submission_id: int) -> tuple[bool, str]:
+        """Returns (submission_exists, payment_details_str)."""
+        if self.is_postgres:
+            async with self.pool.acquire() as conn:
+                row = await conn.fetchrow("""
+                    SELECT u.payment_details
+                    FROM submissions s
+                    JOIN users u ON s.user_id = u.id
+                    WHERE s.id = $1
+                """, submission_id)
+                if not row:
+                    return False, ""
+                return True, (row["payment_details"] or "").strip()
+        else:
+            import aiosqlite
+            async with aiosqlite.connect(self.db_path) as db:
+                async with db.execute("""
+                    SELECT u.payment_details
+                    FROM submissions s
+                    JOIN users u ON s.user_id = u.id
+                    WHERE s.id = ?
+                """, (submission_id,)) as cur:
+                    row = await cur.fetchone()
+                    if not row:
+                        return False, ""
+                    return True, (row[0] or "").strip()
+
+    async def get_user_payment_details_str(self, chat_id: int) -> tuple[bool, str]:
+        """Returns (user_exists, payment_details_str)."""
+        if self.is_postgres:
+            async with self.pool.acquire() as conn:
+                row = await conn.fetchrow("SELECT payment_details FROM users WHERE chat_id = $1", chat_id)
+                if not row:
+                    return False, ""
+                return True, (row["payment_details"] or "").strip()
+        else:
+            import aiosqlite
+            async with aiosqlite.connect(self.db_path) as db:
+                async with db.execute("SELECT payment_details FROM users WHERE chat_id = ?", (chat_id,)) as cur:
+                    row = await cur.fetchone()
+                    if not row:
+                        return False, ""
+                    return True, (row[0] or "").strip()
+
     async def mark_submission_paid(self, submission_id: int) -> dict | None:
         if self.is_postgres:
             async with self.pool.acquire() as conn:

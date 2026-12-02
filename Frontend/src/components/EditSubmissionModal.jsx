@@ -559,7 +559,7 @@ export default function EditSubmissionModal({
                 >
                   Mark as pending
                 </button>
-              ) : (
+              ) : submission.payment_details && submission.payment_details.trim() ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -574,6 +574,13 @@ export default function EditSubmissionModal({
                   </svg>
                   <span>Payment Made</span>
                 </button>
+              ) : (
+                <span
+                  className="text-caption font-caption text-error-700 bg-error-50 border border-error-200 px-2.5 py-1 rounded cursor-not-allowed shrink-0"
+                  title="Clipper must submit their payment details in the bot before payment can be marked as made"
+                >
+                  No payment info submitted
+                </span>
               )}
             </div>
           )}
