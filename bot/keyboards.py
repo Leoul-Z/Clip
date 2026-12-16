@@ -87,6 +87,7 @@ def get_platforms_keyboard(linked_platforms=None) -> InlineKeyboardMarkup:
     yt_text = "📺 YouTube ✅" if "youtube" in linked else "📺 YouTube"
     tt_text = "🎵 TikTok ✅" if "tiktok" in linked else "🎵 TikTok"
     ig_text = "📸 Instagram ✅" if "instagram" in linked else "📸 Instagram"
+    fb_text = "📘 Facebook ✅" if "facebook" in linked else "📘 Facebook"
 
     return InlineKeyboardMarkup(
         inline_keyboard=[
@@ -97,6 +98,9 @@ def get_platforms_keyboard(linked_platforms=None) -> InlineKeyboardMarkup:
             [
                 InlineKeyboardButton(text=tt_text, callback_data="plat_tiktok"),
                 InlineKeyboardButton(text=ig_text, callback_data="plat_instagram"),
+            ],
+            [
+                InlineKeyboardButton(text=fb_text, callback_data="plat_facebook"),
             ],
             [InlineKeyboardButton(text="🔙 Back to Menu", callback_data="back_to_menu")],
         ]

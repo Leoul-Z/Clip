@@ -32,7 +32,7 @@ class Database:
                             id                 SERIAL PRIMARY KEY,
                             user_id            INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                             platform           VARCHAR(20) NOT NULL
-                                               CHECK (platform IN ('twitter','tiktok','youtube','instagram')),
+                                               CHECK (platform IN ('twitter','tiktok','youtube','instagram','facebook')),
                             handle             VARCHAR(100) NOT NULL,
                             password_encrypted TEXT,
                             created_at         TIMESTAMP NOT NULL DEFAULT NOW(),
@@ -69,8 +69,23 @@ class Database:
                             ('youtube', 60.00),
                             ('tiktok', 60.00),
                             ('twitter', 45.00),
-                            ('instagram', 40.00)
+                            ('instagram', 40.00),
+                            ('facebook', 40.00)
                         ON CONFLICT (platform) DO NOTHING;
+
+                        DO $$ 
+                        BEGIN 
+                            IF EXISTS (
+                                SELECT 1 FROM information_schema.table_constraints
+                                WHERE table_name='social_accounts' AND constraint_name='social_accounts_platform_check'
+                            ) THEN
+                                ALTER TABLE social_accounts DROP CONSTRAINT social_accounts_platform_check;
+                            END IF;
+                            ALTER TABLE social_accounts ADD CONSTRAINT social_accounts_platform_check
+                                CHECK (platform IN ('twitter','tiktok','youtube','instagram','facebook'));
+                        EXCEPTION WHEN OTHERS THEN
+                            NULL;
+                        END $$;
 
                         DO $$ 
                         BEGIN 
@@ -125,7 +140,7 @@ class Database:
                     CREATE TABLE IF NOT EXISTS social_accounts (
                         id                 INTEGER PRIMARY KEY AUTOINCREMENT,
                         user_id            INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                        platform           TEXT NOT NULL CHECK (platform IN ('twitter','tiktok','youtube','instagram')),
+                        platform           TEXT NOT NULL CHECK (platform IN ('twitter','tiktok','youtube','instagram','facebook')),
                         handle             TEXT NOT NULL,
                         password_encrypted TEXT,
                         created_at         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -164,7 +179,8 @@ class Database:
                         ('youtube', 60.0),
                         ('tiktok', 60.0),
                         ('twitter', 45.0),
-                        ('instagram', 40.0);
+                        ('instagram', 40.0),
+                        ('facebook', 40.0);
                 """)
                 async with db.execute("PRAGMA table_info(social_accounts)") as cur:
                     columns = [row[1] for row in await cur.fetchall()]
@@ -1270,7 +1286,7 @@ class Database:
 
     # --- PLATFORM RATES ---
     async def get_platform_rates(self) -> dict[str, float]:
-        defaults = {"youtube": 60.0, "tiktok": 60.0, "twitter": 45.0, "instagram": 40.0}
+        defaults = {"youtube": 60.0, "tiktok": 60.0, "twitter": 45.0, "instagram": 40.0, "facebook": 40.0}
         if self.is_postgres:
             async with self.pool.acquire() as conn:
                 rows = await conn.fetch("SELECT platform, rate_per_1000::FLOAT FROM platform_rates")
@@ -1299,6 +1315,8 @@ class Database:
             return rates.get("twitter", 45.0)
         if "instagram" in p or p == "ig":
             return rates.get("instagram", 40.0)
+        if "facebook" in p or p == "fb":
+            return rates.get("facebook", 40.0)
         return rates.get(p, 50.0)
 
     async def update_platform_rates(self, rates: dict[str, float]) -> dict[str, float]:

@@ -60,6 +60,8 @@ async def process_submission_link(message: types.Message, state: FSMContext):
         detected_plat = "twitter"
     elif "instagram.com" in url_lower:
         detected_plat = "instagram"
+    elif "facebook.com" in url_lower or "fb.watch" in url_lower or "fb.com" in url_lower:
+        detected_plat = "facebook"
 
     matching_account = None
     if detected_plat:

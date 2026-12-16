@@ -173,6 +173,7 @@ async def rates_command(message: types.Message):
     tt = rates.get("tiktok", 60.0)
     tw = rates.get("twitter", 45.0)
     ig = rates.get("instagram", 40.0)
+    fb = rates.get("facebook", 40.0)
 
     rates_text = (
         "💰 <b>Official Campaign Payout Rates</b>\n"
@@ -180,7 +181,8 @@ async def rates_command(message: types.Message):
         f"📺 <b>YouTube:</b> <code>{yt:,.2f} ETB</code> / 1,000 views\n"
         f"🎵 <b>TikTok:</b> <code>{tt:,.2f} ETB</code> / 1,000 views\n"
         f"🐦 <b>Twitter / X:</b> <code>{tw:,.2f} ETB</code> / 1,000 views\n"
-        f"📸 <b>Instagram:</b> <code>{ig:,.2f} ETB</code> / 1,000 views\n\n"
+        f"📸 <b>Instagram:</b> <code>{ig:,.2f} ETB</code> / 1,000 views\n"
+        f"📘 <b>Facebook:</b> <code>{fb:,.2f} ETB</code> / 1,000 views\n\n"
         "💡 <i>Admins can adjust future price ranges from the Web Admin Portal.</i>"
     )
     await message.answer(rates_text)

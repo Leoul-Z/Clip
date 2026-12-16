@@ -32,7 +32,7 @@ export default function App() {
   const [stats, setStats] = useState({});
   const [users, setUsers] = useState([]);
   const [submissions, setSubmissions] = useState([]);
-  const [rates, setRates] = useState({ youtube: 60, tiktok: 60, twitter: 45, instagram: 40 });
+  const [rates, setRates] = useState({ youtube: 60, tiktok: 60, twitter: 45, instagram: 40, facebook: 40 });
   const [toasts, setToasts] = useState([]);
 
   // Modal states

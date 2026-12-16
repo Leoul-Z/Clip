@@ -25,6 +25,7 @@ export default function EditSubmissionModal({
     if (p.includes('tiktok')) return rates?.tiktok ?? 60.0;
     if (p.includes('twitter') || p === 'x') return rates?.twitter ?? 45.0;
     if (p.includes('instagram')) return rates?.instagram ?? 40.0;
+    if (p.includes('facebook') || p === 'fb') return rates?.facebook ?? 40.0;
     return rates?.[p] ?? 50.0;
   };
 
@@ -148,6 +149,13 @@ export default function EditSubmissionModal({
       return (
         <div className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-neutral-900">
           <span className="text-body-bold font-body-bold text-neutral-0">𝕏</span>
+        </div>
+      );
+    }
+    if (p.includes('facebook') || p === 'fb') {
+      return (
+        <div className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-[#1877F2]">
+          <span className="text-body-bold font-body-bold text-white">f</span>
         </div>
       );
     }

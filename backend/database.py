@@ -35,7 +35,8 @@ class BackendDatabase:
                             ('youtube', 60.00),
                             ('tiktok', 60.00),
                             ('twitter', 45.00),
-                            ('instagram', 40.00)
+                            ('instagram', 40.00),
+                            ('facebook', 40.00)
                         ON CONFLICT (platform) DO NOTHING;
 
                         DO $$ 
@@ -98,7 +99,8 @@ class BackendDatabase:
                         ('youtube', 60.0),
                         ('tiktok', 60.0),
                         ('twitter', 45.0),
-                        ('instagram', 40.0);
+                        ('instagram', 40.0),
+                        ('facebook', 40.0);
                 """)
                 async with db.execute("PRAGMA table_info(social_accounts)") as cur:
                     columns = [row[1] for row in await cur.fetchall()]
@@ -967,7 +969,7 @@ class BackendDatabase:
 
     # --- PLATFORM RATES ---
     async def get_platform_rates(self) -> dict[str, float]:
-        defaults = {"youtube": 60.0, "tiktok": 60.0, "twitter": 45.0, "instagram": 40.0}
+        defaults = {"youtube": 60.0, "tiktok": 60.0, "twitter": 45.0, "instagram": 40.0, "facebook": 40.0}
         if self.is_postgres:
             async with self.pool.acquire() as conn:
                 rows = await conn.fetch("SELECT platform, rate_per_1000::FLOAT FROM platform_rates")
@@ -996,6 +998,8 @@ class BackendDatabase:
             return rates.get("twitter", 45.0)
         if "instagram" in p or p == "ig":
             return rates.get("instagram", 40.0)
+        if "facebook" in p or p == "fb":
+            return rates.get("facebook", 40.0)
         return rates.get(p, 50.0)
 
     async def update_platform_rates(self, rates: dict[str, float]) -> dict[str, float]:

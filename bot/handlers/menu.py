@@ -41,14 +41,14 @@ async def render_register_view(chat_id: int):
             return " ❌ <i>(Rejected)</i>"
         return " ✅ <i>(Approved)</i>"
 
-    if len(linked_platforms) >= 4:
+    if len(linked_platforms) >= 5:
         lines = ["📱 <b>Your Linked Accounts:</b>\n"]
         for acc in existing:
             lines.append(
                 f"• <b>{html.escape(acc['platform'].title())}:</b> <code>{html.escape(acc['handle'])}</code>{status_badge(acc.get('status'))}"
             )
         lines.append(
-            "\n✅ <i>You have linked all 4 available platforms (limit: 1 per platform).</i>"
+            "\n✅ <i>You have linked all 5 available platforms (limit: 1 per platform).</i>"
         )
         return "\n".join(lines), get_back_keyboard()
     else:
@@ -82,6 +82,7 @@ async def render_stats_view(chat_id: int):
         "youtube": "▶️",
         "instagram": "📸",
         "twitter": "𝕏",
+        "facebook": "📘",
     }
 
     lines = [
@@ -259,6 +260,7 @@ async def render_rates_view():
     tt = rates.get("tiktok", 60.0)
     tw = rates.get("twitter", 45.0)
     ig = rates.get("instagram", 40.0)
+    fb = rates.get("facebook", 40.0)
 
     rates_text = (
         "💰 <b>Official Campaign Payout Rates</b>\n"
@@ -266,7 +268,8 @@ async def render_rates_view():
         f"📺 <b>YouTube:</b> <code>{yt:,.2f} ETB</code> / 1,000 views\n"
         f"🎵 <b>TikTok:</b> <code>{tt:,.2f} ETB</code> / 1,000 views\n"
         f"🐦 <b>Twitter / X:</b> <code>{tw:,.2f} ETB</code> / 1,000 views\n"
-        f"📸 <b>Instagram:</b> <code>{ig:,.2f} ETB</code> / 1,000 views\n\n"
+        f"📸 <b>Instagram:</b> <code>{ig:,.2f} ETB</code> / 1,000 views\n"
+        f"📘 <b>Facebook:</b> <code>{fb:,.2f} ETB</code> / 1,000 views\n\n"
         "💡 <b>How it works:</b>\n"
         "• Link your accounts under <b>📱 Link Social Account</b>\n"
         "• Post clips and submit video links under <b>🔗 Submit Clip</b>\n"
@@ -303,7 +306,7 @@ async def handle_menu_option(message: types.Message, option_text: str, state: FS
         await state.set_state(BotStates.entering_submission_link)
         await message.answer(
             "🔗 <b>Submit Video Clip</b>\n\n"
-            "Please send the link to your video or clip (TikTok, YouTube, Instagram, or Twitter):\n\n"
+            "Please send the link to your video or clip (TikTok, YouTube, Instagram, Facebook, or Twitter):\n\n"
             "<i>(Tap Cancel below at any time to return to menu)</i>",
             reply_markup=get_cancel_reply_keyboard(),
         )

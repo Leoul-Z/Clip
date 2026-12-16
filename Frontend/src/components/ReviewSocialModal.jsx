@@ -68,6 +68,13 @@ export default function ReviewSocialModal({
         </div>
       );
     }
+    if (platform.includes('facebook') || platform === 'fb') {
+      return (
+        <div className="flex h-9 w-9 flex-none items-center justify-center rounded-md bg-[#1877F2]">
+          <span className="text-[15px] font-bold text-white">f</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-9 w-9 flex-none items-center justify-center rounded-md bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white text-sm">
         📸

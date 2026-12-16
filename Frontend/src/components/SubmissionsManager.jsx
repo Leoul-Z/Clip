@@ -87,6 +87,13 @@ export default function SubmissionsManager({
         </div>
       );
     }
+    if (p.includes('facebook') || p === 'fb') {
+      return (
+        <div className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-[#1877F2]">
+          <span className="text-body-bold font-body-bold text-white">f</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-[#e1306c]">
         <svg className="text-[16px] text-default-font" width="1em" height="1em" viewBox="0 0 24 24">
@@ -405,6 +412,7 @@ export default function SubmissionsManager({
             <option value="tiktok">TikTok</option>
             <option value="twitter">Twitter / X</option>
             <option value="instagram">Instagram</option>
+            <option value="facebook">Facebook</option>
           </select>
           <svg
             className="pointer-events-none absolute right-3 text-[14px] text-default-font"
@@ -424,9 +432,184 @@ export default function SubmissionsManager({
         </div>
       </div>
 
-      {/* Submissions Table matching mockup */}
+      {/* Submissions Container (Mobile Cards + Desktop Table) */}
       <div className="flex w-full flex-col items-start overflow-hidden rounded-lg border border-solid border-neutral-border bg-default-background shadow-xs">
-        <div className="w-full overflow-x-auto">
+        {/* Mobile Card View (< md) */}
+        <div className="flex flex-col w-full md:hidden divide-y divide-neutral-border">
+          {filteredSubs.length === 0 ? (
+            <div className="flex w-full flex-col items-center justify-center py-12 px-4 text-center text-subtext-color gap-2">
+              <span className="text-body font-body text-neutral-600">
+                No submissions found matching your filters.
+              </span>
+              {(search || statusFilter !== 'all' || platformFilter !== 'all' || selectedUser) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setStatusFilter('all');
+                    setPlatformFilter('all');
+                    if (onClearSelectedUser) onClearSelectedUser();
+                  }}
+                  className="text-caption font-caption text-brand-primary hover:underline cursor-pointer"
+                >
+                  Clear all filters
+                </button>
+              )}
+            </div>
+          ) : (
+            filteredSubs.map((sub) => {
+              const viewsCount = parseInt(sub.views, 10) || 0;
+              const payoutAmount = parseFloat(sub.payment_amount) || 0;
+              const cleanHandle = sub.handle
+                ? (sub.handle.includes('@') && !sub.handle.startsWith('@') ? sub.handle : `@${sub.handle.replace(/^@/, '')}`)
+                : sub.telegram_username
+                ? `@${sub.telegram_username.replace(/^@/, '')}`
+                : `Chat ID: ${sub.chat_id}`;
+              const rawTg = (sub.telegram_username || '').replace(/^@/, '');
+              const tgDisplay = rawTg ? `@${rawTg}` : `ID ${sub.chat_id}`;
+
+              return (
+                <div key={sub.id} className="flex flex-col gap-3 p-4 hover:bg-neutral-50/70 transition">
+                  {/* Card Top: #ID, Date, Status, Edit */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-body-bold font-body-bold text-default-font">#{sub.id}</span>
+                      <span className="text-caption font-caption text-subtext-color truncate">
+                        {formatDate(sub.submitted_at)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {getStatusBadge(sub.status)}
+                      <button
+                        type="button"
+                        onClick={() => onEditSubmission(sub)}
+                        className="flex items-center gap-1 rounded-sm border border-solid border-neutral-border bg-default-background px-2.5 py-1 hover:bg-neutral-100 transition cursor-pointer shadow-2xs"
+                      >
+                        <svg className="text-[12px] text-default-font" width="1em" height="1em" viewBox="0 0 24 24">
+                          <path
+                            d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"
+                            fill="none"
+                            stroke="rgb(55 65 81)"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className="text-caption-bold font-caption-bold text-neutral-700">Edit</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Card Middle: Platform + Handle + Telegram Owner + Link + Caption */}
+                  <div className="flex items-start gap-3 min-w-0">
+                    {getPlatformIcon(sub.platform)}
+                    <div className="flex flex-col items-start min-w-0 grow gap-1">
+                      <div className="flex items-center gap-1.5 flex-wrap w-full">
+                        <span className="text-body-bold font-body-bold text-default-font truncate">
+                          {cleanHandle}
+                        </span>
+                        {/* Telegram Owner Badge */}
+                        {rawTg ? (
+                          <a
+                            href={`https://t.me/${rawTg}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-800 bg-brand-50 border border-brand-200 rounded-full px-2 py-0.5 hover:bg-brand-100 transition"
+                            title="Telegram owner"
+                          >
+                            <span>TG: {tgDisplay}</span>
+                          </a>
+                        ) : (
+                          <span className="inline-flex items-center text-[11px] font-medium text-neutral-600 bg-neutral-100 border border-neutral-200 rounded-full px-2 py-0.5">
+                            TG: {tgDisplay}
+                          </span>
+                        )}
+                        {sub.is_username_changed && (
+                          <span
+                            className="text-[10px] text-amber-900 bg-amber-100 border border-amber-300 rounded px-1.5 py-0.5 font-semibold"
+                            title={`Registered as: ${sub.telegram_username} | Current Telegram handle: ${sub.current_username}`}
+                          >
+                            now {sub.current_username || 'no username'}
+                          </span>
+                        )}
+                      </div>
+
+                      <a
+                        href={sub.link}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full text-monospace-caption font-monospace-caption text-brand-700 break-all hover:underline line-clamp-2"
+                        title={sub.link}
+                      >
+                        {sub.link}
+                      </a>
+
+                      {sub.caption ? (
+                        <span className="w-full text-caption font-caption text-neutral-500 italic line-clamp-2">
+                          “{sub.caption}”
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Card Bottom: Views & Payout */}
+                  <div className="flex items-center justify-between pt-2 border-t border-neutral-100 gap-2 flex-wrap">
+                    <div className="flex items-center gap-3">
+                      <div className="flex flex-col">
+                        <span className="text-[10px] uppercase tracking-wider text-subtext-color font-semibold">Views</span>
+                        <span className={`text-monospace-body font-monospace-body ${viewsCount > 0 ? 'text-default-font font-semibold' : 'text-neutral-400'}`}>
+                          {viewsCount.toLocaleString()}
+                        </span>
+                      </div>
+                      <div className="h-6 w-px bg-neutral-200" />
+                      <div className="flex flex-col">
+                        <span className="text-[10px] uppercase tracking-wider text-subtext-color font-semibold">Payout</span>
+                        <span className={`text-monospace-body font-monospace-body ${payoutAmount > 0 ? 'text-default-font font-semibold' : 'text-neutral-400'}`}>
+                          {payoutAmount.toFixed(2)} ETB
+                        </span>
+                      </div>
+                    </div>
+
+                    {sub.status === 'approved' && payoutAmount > 0 && (
+                      sub.payment_status === 'paid' ? (
+                        <span className="text-[11px] text-success-800 font-semibold bg-success-50 border border-success-200 px-2 py-0.5 rounded-full">
+                          ✓ Paid
+                        </span>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-amber-800 font-semibold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                            ⏳ Pending
+                          </span>
+                          {onMarkPaid && (
+                            sub.payment_details && sub.payment_details.trim() ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onMarkPaid(sub);
+                                }}
+                                className="text-[11px] text-white font-bold cursor-pointer bg-brand-primary hover:bg-brand-600 px-2.5 py-0.5 rounded shadow-2xs"
+                              >
+                                Pay
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-neutral-400 font-medium bg-neutral-100 border border-neutral-200 px-2 py-0.5 rounded cursor-not-allowed">
+                                No bank info
+                              </span>
+                            )
+                          )}
+                        </div>
+                      )
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table View (>= md) */}
+        <div className="hidden md:block w-full overflow-x-auto">
           <div className="min-w-[680px] w-full">
             {/* Table Header */}
             <div className="w-full items-center gap-4 border-b border-solid border-neutral-border bg-neutral-50 px-5 py-2.5 grid grid-cols-[120px_1fr_100px_130px_110px_88px]">
@@ -477,10 +660,12 @@ export default function SubmissionsManager({
                 const viewsCount = parseInt(sub.views, 10) || 0;
                 const payoutAmount = parseFloat(sub.payment_amount) || 0;
                 const cleanHandle = sub.handle
-                  ? (sub.handle.includes('@') ? sub.handle : `@${sub.handle}`)
+                  ? (sub.handle.includes('@') && !sub.handle.startsWith('@') ? sub.handle : `@${sub.handle.replace(/^@/, '')}`)
                   : sub.telegram_username
                   ? `@${sub.telegram_username.replace(/^@/, '')}`
                   : `Chat ID: ${sub.chat_id}`;
+                const rawTg = (sub.telegram_username || '').replace(/^@/, '');
+                const tgDisplay = rawTg ? `@${rawTg}` : `ID ${sub.chat_id}`;
 
                 return (
                   <div
@@ -499,7 +684,7 @@ export default function SubmissionsManager({
                       </span>
                     </div>
 
-                    {/* 2. Clip: Icon + Handle + Link + Caption */}
+                    {/* 2. Clip: Icon + Handle + Telegram Owner + Link + Caption */}
                     <div className="flex min-w-[0px] items-start gap-3">
                       {getPlatformIcon(sub.platform)}
                       <div className="flex min-w-[0px] flex-col items-start grow">
@@ -507,6 +692,22 @@ export default function SubmissionsManager({
                           <span className="text-body-bold font-body-bold text-default-font truncate">
                             {cleanHandle}
                           </span>
+                          {/* Telegram Owner Badge */}
+                          {rawTg ? (
+                            <a
+                              href={`https://t.me/${rawTg}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-brand-800 bg-brand-50 border border-brand-200 rounded-full px-2 py-0.2 hover:bg-brand-100 transition shrink-0"
+                              title="Telegram owner"
+                            >
+                              TG: {tgDisplay}
+                            </a>
+                          ) : (
+                            <span className="inline-flex items-center text-[10px] font-medium text-neutral-600 bg-neutral-100 border border-neutral-200 rounded-full px-2 py-0.2 shrink-0">
+                              TG: {tgDisplay}
+                            </span>
+                          )}
                           {sub.is_username_changed && (
                             <span
                               className="text-[10px] text-amber-900 bg-amber-100 border border-amber-300 rounded px-1.5 py-0.2 font-semibold"

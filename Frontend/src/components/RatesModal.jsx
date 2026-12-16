@@ -5,6 +5,7 @@ const DEFAULT_RATES = {
   tiktok: 60.0,
   twitter: 45.0,
   instagram: 40.0,
+  facebook: 40.0,
 };
 
 export default function RatesModal({ isOpen, rates, onClose, onSave }) {
@@ -13,12 +14,14 @@ export default function RatesModal({ isOpen, rates, onClose, onSave }) {
     tiktok: 60,
     twitter: 45,
     instagram: 40,
+    facebook: 40,
   });
   const [originalRates, setOriginalRates] = useState({
     youtube: 60,
     tiktok: 60,
     twitter: 45,
     instagram: 40,
+    facebook: 40,
   });
   const [previewPreset, setPreviewPreset] = useState('25K'); // '10K' | '25K' | '50K' | '100K' | 'custom'
   const [customViews, setCustomViews] = useState('');
@@ -31,6 +34,7 @@ export default function RatesModal({ isOpen, rates, onClose, onSave }) {
         tiktok: rates.tiktok ?? 60,
         twitter: rates.twitter ?? 45,
         instagram: rates.instagram ?? 40,
+        facebook: rates.facebook ?? 40,
       };
       setFormData(initial);
       setOriginalRates(initial);
@@ -102,6 +106,7 @@ export default function RatesModal({ isOpen, rates, onClose, onSave }) {
         tiktok: parseFloat(formData.tiktok) || 0,
         twitter: parseFloat(formData.twitter) || 0,
         instagram: parseFloat(formData.instagram) || 0,
+        facebook: parseFloat(formData.facebook) || 0,
       };
       await onSave(payload);
       onClose();
@@ -178,6 +183,15 @@ export default function RatesModal({ isOpen, rates, onClose, onSave }) {
               fill="rgb(255 255 255)"
             />
           </svg>
+        </div>
+      ),
+    },
+    {
+      id: 'facebook',
+      name: 'Facebook',
+      icon: (
+        <div className="flex h-8 w-8 flex-none items-center justify-center rounded-md bg-[#1877F2]">
+          <span className="text-body-bold font-body-bold text-white">f</span>
         </div>
       ),
     },

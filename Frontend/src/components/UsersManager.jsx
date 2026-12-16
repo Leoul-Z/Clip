@@ -84,6 +84,13 @@ export default function UsersManager({
         </div>
       );
     }
+    if (p.includes('facebook') || p === 'fb') {
+      return (
+        <div className="flex h-6 w-6 flex-none items-center justify-center rounded-sm bg-[#1877F2]">
+          <span className="text-caption-bold font-caption-bold text-white">f</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-6 w-6 flex-none items-center justify-center rounded-sm bg-neutral-600 text-white text-xs">
         🌐
