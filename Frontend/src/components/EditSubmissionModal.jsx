@@ -7,7 +7,6 @@ export default function EditSubmissionModal({
   onClose,
   onSave,
   onDelete,
-  onFetchViews,
 }) {
   const [views, setViews] = useState(0);
   const [paymentAmount, setPaymentAmount] = useState('0.00');
@@ -18,8 +17,6 @@ export default function EditSubmissionModal({
   const [caption, setCaption] = useState('');
   const [notifyUser, setNotifyUser] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [fetchingViews, setFetchingViews] = useState(false);
-  const [fetchFeedback, setFetchFeedback] = useState(null);
 
   // Platform active payout rate per 1,000 views
   const getPlatformRate = () => {
@@ -44,7 +41,6 @@ export default function EditSubmissionModal({
       setIsEditingLink(false);
       setCaption(submission.caption || '');
       setNotifyUser(true);
-      setFetchFeedback(null);
     }
   }, [submission, isOpen]);
 
@@ -376,57 +372,9 @@ export default function EditSubmissionModal({
           <div className="w-full items-start gap-4 grid grid-cols-1 sm:grid-cols-2">
             {/* Views */}
             <div className="flex flex-col items-start gap-1.5 self-stretch">
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-caption-bold font-caption-bold text-neutral-700">
-                  Views
-                </span>
-                {onFetchViews && (
-                  <button
-                    type="button"
-                    disabled={fetchingViews}
-                    onClick={async () => {
-                      setFetchingViews(true);
-                      setFetchFeedback(null);
-                      try {
-                        const res = await onFetchViews(submission.id);
-                        if (res && res.views !== undefined) {
-                          setViews(res.views);
-                          if (!res.is_paid && res.calculated_payment !== undefined) {
-                            setPaymentAmount(Number(res.calculated_payment).toFixed(2));
-                          }
-                          setFetchFeedback({ type: 'success', text: res.message || `Fetched ${res.views.toLocaleString()} views` });
-                        }
-                      } catch (err) {
-                        setFetchFeedback({
-                          type: 'error',
-                          text: err?.response?.data?.detail || 'Could not auto-fetch views for this link.',
-                        });
-                      } finally {
-                        setFetchingViews(false);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 rounded bg-brand-50 hover:bg-brand-100 border border-brand-200 px-2 py-0.5 text-[11px] font-semibold text-brand-primary transition cursor-pointer disabled:opacity-50"
-                    title="Auto-fetch live views from YouTube or TikTok and recalculate payout"
-                  >
-                    <svg
-                      className={`text-[11px] ${fetchingViews ? 'animate-spin' : ''}`}
-                      width="1em"
-                      height="1em"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        d="M21 12a9 9 0 1 1-3-6.7L21 8m0-5v5h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span>{fetchingViews ? 'Fetching...' : 'Fetch views'}</span>
-                  </button>
-                )}
-              </div>
+              <span className="w-full text-caption-bold font-caption-bold text-neutral-700">
+                Views
+              </span>
               <input
                 className="w-full rounded-sm border border-solid border-neutral-300 px-3 py-2 text-monospace-body font-monospace-body text-default-font outline-none placeholder:text-[#a3a3a3] focus:border-brand-primary"
                 placeholder="0"
@@ -436,19 +384,9 @@ export default function EditSubmissionModal({
                 min="0"
                 step="1"
               />
-              {fetchFeedback ? (
-                <span
-                  className={`w-full text-caption font-caption ${
-                    fetchFeedback.type === 'error' ? 'text-error-600' : 'text-success-700'
-                  }`}
-                >
-                  {fetchFeedback.text}
-                </span>
-              ) : (
-                <span className="w-full text-caption font-caption text-subtext-color">
-                  Auto-fetch (YouTube/TikTok) or enter manually
-                </span>
-              )}
+              <span className="w-full text-caption font-caption text-subtext-color">
+                Counted manually from the clip
+              </span>
             </div>
 
             {/* Payout */}

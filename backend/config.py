@@ -14,8 +14,6 @@ ADMIN_PORTAL_PASSWORD = os.getenv("ADMIN_PORTAL_PASSWORD", "admin123")
 ADMIN_TOKEN_SECRET = os.getenv("ADMIN_TOKEN_SECRET", "clipper_portal_secret_key_882")
 PORT = int(os.getenv("PORT", 8080))
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*").split(",")
-RAPIDAPI_KEY = os.getenv("RAPIDAPI_KEY", "").strip()
-YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "").strip()
 
 def get_fernet() -> Fernet:
     key = os.getenv("ENCRYPTION_KEY")

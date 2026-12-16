@@ -115,14 +115,6 @@ export const AdminAPI = {
     const res = await api.post(`/api/admin/users/${chatId}/pay-all`, data);
     return res.data;
   },
-  fetchSubmissionViews: async (id) => {
-    const res = await api.post(`/api/admin/submissions/${id}/fetch-views`);
-    return res.data;
-  },
-  syncAllViews: async () => {
-    const res = await api.post('/api/admin/submissions/sync-views');
-    return res.data;
-  },
 
   // Telegram Messaging & Broadcast
   sendMessage: async (data) => {
