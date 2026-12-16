@@ -114,6 +114,84 @@ async def fetch_tiktok_views(url: str) -> tuple[bool, int | None, str]:
     except Exception as e:
         return False, None, f"TikTok fetch error: {e}"
 
+def _extract_facebook_post_id(url: str) -> str | None:
+    if not url:
+        return None
+    for pat in (
+        r"(pfbid[A-Za-z0-9]+)",
+        r"/reel/(\d+)",
+        r"/reels/(\d+)",
+        r"/videos/(?:[^/]+/)?(\d+)",
+        r"[?&]v=(\d+)",
+        r"/posts/([^/?#]+)",
+    ):
+        m = re.search(pat, url)
+        if m:
+            return m.group(1)
+    return None
+
+def _find_view_count_in_dict(obj) -> int | None:
+    if isinstance(obj, dict):
+        for key in ("play_count", "video_view_count", "view_count", "views", "video_views", "playCount", "viewCount"):
+            val = obj.get(key)
+            if val is not None and str(val).isdigit():
+                return int(val)
+        for v in obj.values():
+            found = _find_view_count_in_dict(v)
+            if found is not None:
+                return found
+    elif isinstance(obj, list):
+        for item in obj:
+            found = _find_view_count_in_dict(item)
+            if found is not None:
+                return found
+    return None
+
+async def fetch_facebook_views(url: str) -> tuple[bool, int | None, str]:
+    if not RAPIDAPI_KEY:
+        return False, None, "RAPIDAPI_KEY is not configured in environment variables."
+
+    target_url = url
+    post_id = _extract_facebook_post_id(target_url)
+
+    # Resolve short links like fb.watch or /share/r/ if needed
+    if not post_id:
+        try:
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                r = await client.head(target_url)
+                post_id = _extract_facebook_post_id(str(r.url))
+        except Exception:
+            pass
+
+    if not post_id:
+        return False, None, "Could not extract Facebook post/reel ID from URL."
+
+    api_url = "https://facebook-scraper3.p.rapidapi.com/post"
+    headers = {
+        "x-rapidapi-host": "facebook-scraper3.p.rapidapi.com",
+        "x-rapidapi-key": RAPIDAPI_KEY,
+    }
+    params = {"post_id": post_id}
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(api_url, headers=headers, params=params)
+            if resp.status_code in (401, 403):
+                return False, None, "RapidAPI key invalid or not subscribed to facebook-scraper3."
+            if resp.status_code == 429:
+                return False, None, "RapidAPI rate/quota limit reached."
+            if resp.status_code != 200:
+                return False, None, f"Facebook API returned HTTP {resp.status_code}"
+
+            payload = resp.json()
+            views = _find_view_count_in_dict(payload)
+            if views is not None:
+                return True, views, "Fetched via Facebook Scraper3"
+
+            return False, None, "View count not returned for this Facebook post/reel (Facebook may not expose views on this post type)."
+    except Exception as e:
+        return False, None, f"Facebook fetch error: {e}"
+
 async def fetch_video_views(url: str, platform: str | None = None) -> tuple[bool, int | None, str]:
     """
     Retrieves live view count for a submitted video URL.
@@ -127,6 +205,9 @@ async def fetch_video_views(url: str, platform: str | None = None) -> tuple[bool
 
     if "tiktok" in p or "tiktok.com" in u:
         return await fetch_tiktok_views(url)
+
+    if "facebook" in p or p == "fb" or "facebook.com" in u or "fb.watch" in u or "fb.com" in u:
+        return await fetch_facebook_views(url)
 
     plat_label = platform.title() if platform else "This platform"
     return (
