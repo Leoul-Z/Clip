@@ -7,6 +7,8 @@ export default function SubmissionsManager({
   selectedUser = null,
   onClearSelectedUser,
   onMarkPaid,
+  onSyncViews,
+  isSyncingViews = false,
 }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [platformFilter, setPlatformFilter] = useState('all');
@@ -430,6 +432,36 @@ export default function SubmissionsManager({
             />
           </svg>
         </div>
+
+        {/* Sync Views Button */}
+        {onSyncViews && (
+          <button
+            type="button"
+            onClick={onSyncViews}
+            disabled={isSyncingViews}
+            className="flex items-center justify-center gap-1.5 rounded-sm border border-solid border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-primary px-3 py-1.5 transition cursor-pointer shrink-0 disabled:opacity-60"
+            title="Fetch live views for unpaid YouTube & TikTok clips and recalculate payouts"
+          >
+            <svg
+              className={`text-[14px] ${isSyncingViews ? 'animate-spin' : ''}`}
+              width="1em"
+              height="1em"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M21 12a9 9 0 1 1-3-6.7L21 8m0-5v5h-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="text-body-bold font-body-bold whitespace-nowrap">
+              {isSyncingViews ? 'Syncing views...' : 'Sync views'}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Submissions Container (Mobile Cards + Desktop Table) */}

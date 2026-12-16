@@ -17,3 +17,5 @@ services:
         generateValue: true
       - key: ADMIN_IDS
         sync: false
+      - key: RAPIDAPI_KEY
+        sync: false

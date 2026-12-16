@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from backend.auth import get_admin_token, get_current_admin, set_active_admin_password, verify_admin_password
 from backend.config import ADMIN_PORTAL_PASSWORD, BOT_TOKEN, CORS_ORIGINS, PORT
 from backend.database import backend_db
+from backend.services.views_fetcher import fetch_video_views
 from backend.telegram import get_telegram_chat, send_telegram_message
 
 logging.basicConfig(level=logging.INFO)
@@ -455,6 +456,91 @@ async def mark_user_paid_endpoint(
 async def delete_submission(submission_id: int, _: bool = Depends(get_current_admin)):
     success = await backend_db.delete_submission(submission_id)
     return {"success": success, "message": "Submission deleted"}
+
+@app.post("/api/admin/submissions/{submission_id}/fetch-views")
+async def fetch_submission_views_endpoint(submission_id: int, _: bool = Depends(get_current_admin)):
+    sub = await backend_db.get_submission_by_id(submission_id)
+    if not sub:
+        raise HTTPException(status_code=404, detail=f"Submission #{submission_id} not found")
+
+    ok, views, msg = await fetch_video_views(sub["link"], sub["platform"])
+    if not ok or views is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=msg)
+
+    rate = await backend_db.get_platform_rate(sub["platform"])
+    calculated_payment = round((views / 1000.0) * rate, 2)
+    is_paid = (sub.get("payment_status") == "paid")
+
+    if not is_paid:
+        await backend_db.update_submission(
+            submission_id=submission_id,
+            views=views,
+            payment_amount=calculated_payment,
+        )
+
+    return {
+        "success": True,
+        "views": views,
+        "rate_per_1000": rate,
+        "payment_amount": float(sub["payment_amount"]) if is_paid else calculated_payment,
+        "calculated_payment": calculated_payment,
+        "is_paid": is_paid,
+        "source": msg,
+        "message": (
+            f"Fetched {views:,} views (payout locked at {sub['payment_amount']:.2f} ETB because already paid)"
+            if is_paid
+            else f"Updated to {views:,} views → {calculated_payment:.2f} ETB ({msg})"
+        ),
+    }
+
+@app.post("/api/admin/submissions/sync-views")
+async def sync_all_submission_views(_: bool = Depends(get_current_admin)):
+    subs = await backend_db.get_unpaid_submissions_for_sync()
+    supported = [
+        s for s in subs
+        if any(k in (s.get("platform") or "").lower() for k in ("youtube", "tiktok"))
+        or any(k in (s.get("link") or "").lower() for k in ("youtube.com", "youtu.be", "tiktok.com"))
+    ]
+    skipped = len(subs) - len(supported)
+
+    sem = asyncio.Semaphore(3)
+
+    async def fetch_one(s):
+        async with sem:
+            ok, views, msg = await fetch_video_views(s["link"], s["platform"])
+            await asyncio.sleep(0.1)
+            return s, ok, views, msg
+
+    results = []
+    if supported:
+        results = await asyncio.gather(*(fetch_one(s) for s in supported))
+
+    updated = 0
+    failed = 0
+    rates = await backend_db.get_platform_rates()
+
+    for s, ok, views, msg in results:
+        if not ok or views is None:
+            failed += 1
+            continue
+        p = (s.get("platform") or "").lower()
+        rate = rates.get("youtube", 60.0) if "youtube" in p or "youtu" in p else rates.get("tiktok", 60.0)
+        new_pay = round((views / 1000.0) * rate, 2)
+        await backend_db.update_submission(
+            submission_id=s["id"],
+            views=views,
+            payment_amount=new_pay,
+        )
+        updated += 1
+
+    return {
+        "success": True,
+        "checked": len(supported),
+        "updated": updated,
+        "failed": failed,
+        "skipped": skipped,
+        "message": f"Synced {updated} clip(s) (recalculated payouts). {failed} failed, {skipped} skipped (unsupported platform).",
+    }
 
 # --- TELEGRAM MESSAGING & BROADCAST ---
 @app.post("/api/admin/send-message")

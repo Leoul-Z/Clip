@@ -1,0 +1,136 @@
+import logging
+import re
+from urllib.parse import parse_qs, urlparse
+import httpx
+from backend.config import RAPIDAPI_KEY, YOUTUBE_API_KEY
+
+YOUTUBE_ID_PATTERNS = [
+    re.compile(r"(?:v=|/shorts/|youtu\.be/|/embed/)([A-Za-z0-9_-]{11})"),
+]
+
+def extract_youtube_video_id(url: str) -> str | None:
+    if not url:
+        return None
+    for pat in YOUTUBE_ID_PATTERNS:
+        m = pat.search(url)
+        if m:
+            return m.group(1)
+    try:
+        parsed = urlparse(url)
+        qs = parse_qs(parsed.query)
+        if "v" in qs and qs["v"]:
+            return qs["v"][0][:11]
+    except Exception:
+        pass
+    return None
+
+async def fetch_youtube_views(url: str) -> tuple[bool, int | None, str]:
+    video_id = extract_youtube_video_id(url)
+    if not video_id:
+        return False, None, "Could not extract YouTube video ID from URL."
+
+    # 1. Use official YouTube Data API v3 if YOUTUBE_API_KEY is configured
+    if YOUTUBE_API_KEY:
+        try:
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get(
+                    "https://www.googleapis.com/youtube/v3/videos",
+                    params={"part": "statistics", "id": video_id, "key": YOUTUBE_API_KEY},
+                )
+                if resp.status_code == 200:
+                    items = resp.json().get("items") or []
+                    if items:
+                        vc = items[0].get("statistics", {}).get("viewCount")
+                        if vc is not None:
+                            return True, int(vc), "Fetched via YouTube Data API"
+        except Exception as e:
+            logging.warning(f"YouTube Data API error for {video_id}: {e}")
+
+    # 2. Free fallback: parse public YouTube page metadata
+    watch_url = f"https://www.youtube.com/watch?v={video_id}"
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    try:
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+            resp = await client.get(watch_url, headers=headers)
+            if resp.status_code != 200:
+                return False, None, f"YouTube returned HTTP {resp.status_code}"
+            html_text = resp.text
+
+            for pattern in (
+                r'"viewCount":"(\d+)"',
+                r'"interactionCount"\s+content="(\d+)"',
+                r'itemprop="interactionCount"\s+content="(\d+)"',
+            ):
+                m = re.search(pattern, html_text)
+                if m:
+                    return True, int(m.group(1)), "Fetched from YouTube"
+            return False, None, "Could not find view count on YouTube page."
+    except Exception as e:
+        return False, None, f"YouTube fetch error: {e}"
+
+async def fetch_tiktok_views(url: str) -> tuple[bool, int | None, str]:
+    if not RAPIDAPI_KEY:
+        return False, None, "RAPIDAPI_KEY is not configured in environment variables."
+
+    api_url = "https://tiktok-scraper7.p.rapidapi.com/"
+    headers = {
+        "x-rapidapi-host": "tiktok-scraper7.p.rapidapi.com",
+        "x-rapidapi-key": RAPIDAPI_KEY,
+    }
+    params = {"url": url, "hd": "1"}
+
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(api_url, headers=headers, params=params)
+            if resp.status_code == 401 or resp.status_code == 403:
+                return False, None, "RapidAPI key invalid or not subscribed to tiktok-scraper7."
+            if resp.status_code == 429:
+                return False, None, "RapidAPI rate/quota limit reached."
+            if resp.status_code != 200:
+                return False, None, f"TikTok API returned HTTP {resp.status_code}"
+
+            payload = resp.json()
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(data, dict):
+                msg = payload.get("msg") if isinstance(payload, dict) else None
+                return False, None, msg or "TikTok video data not found in API response."
+
+            for key in ("play_count", "views", "view_count"):
+                val = data.get(key)
+                if val is not None:
+                    return True, int(val), "Fetched via TikTok Scraper7"
+
+            stats = data.get("stats")
+            if isinstance(stats, dict):
+                for key in ("playCount", "play_count", "viewCount"):
+                    val = stats.get(key)
+                    if val is not None:
+                        return True, int(val), "Fetched via TikTok Scraper7"
+
+            return False, None, "View count field not found in TikTok API response."
+    except Exception as e:
+        return False, None, f"TikTok fetch error: {e}"
+
+async def fetch_video_views(url: str, platform: str | None = None) -> tuple[bool, int | None, str]:
+    """
+    Retrieves live view count for a submitted video URL.
+    Returns (success, views_int_or_none, message).
+    """
+    p = (platform or "").lower().strip()
+    u = (url or "").lower().strip()
+
+    if "youtube" in p or "youtu.be" in u or "youtube.com" in u:
+        return await fetch_youtube_views(url)
+
+    if "tiktok" in p or "tiktok.com" in u:
+        return await fetch_tiktok_views(url)
+
+    plat_label = platform.title() if platform else "This platform"
+    return (
+        False,
+        None,
+        f"Auto-fetch is not configured for {plat_label} yet. Please enter views manually.",
+    )

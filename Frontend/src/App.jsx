@@ -34,6 +34,7 @@ export default function App() {
   const [submissions, setSubmissions] = useState([]);
   const [rates, setRates] = useState({ youtube: 60, tiktok: 60, twitter: 45, instagram: 40, facebook: 40 });
   const [toasts, setToasts] = useState([]);
+  const [isSyncingViews, setIsSyncingViews] = useState(false);
 
   // Modal states
   const [editingUser, setEditingUser] = useState(null);
@@ -249,6 +250,25 @@ export default function App() {
     await AdminAPI.deleteSubmission(id);
     addToast(`Submission #${id} deleted`, 'info');
     loadData();
+  };
+
+  const handleFetchSubmissionViews = async (id) => {
+    const res = await AdminAPI.fetchSubmissionViews(id);
+    loadData(false);
+    return res;
+  };
+
+  const handleSyncAllViews = async () => {
+    setIsSyncingViews(true);
+    try {
+      const res = await AdminAPI.syncAllViews();
+      addToast(res.message || `Synced ${res.updated} clip(s)`, res.failed > 0 ? 'info' : 'success');
+      loadData(false);
+    } catch (err) {
+      addToast(err.response?.data?.detail || 'Failed to sync views.', 'error');
+    } finally {
+      setIsSyncingViews(false);
+    }
   };
 
   const handleMarkSubmissionPaid = async (sub) => {
@@ -501,6 +521,8 @@ export default function App() {
             selectedUser={selectedUserForSubmissions}
             onClearSelectedUser={() => setSelectedUserForSubmissions(null)}
             onMarkPaid={handleMarkSubmissionPaid}
+            onSyncViews={handleSyncAllViews}
+            isSyncingViews={isSyncingViews}
           />
         )}
       </main>
@@ -543,6 +565,7 @@ export default function App() {
         onClose={() => setIsSubModalOpen(false)}
         onSave={handleSaveSubmission}
         onDelete={handleDeleteSubmission}
+        onFetchViews={handleFetchSubmissionViews}
       />
 
       <RatesModal
