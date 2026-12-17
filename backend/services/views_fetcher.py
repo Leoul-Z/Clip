@@ -215,9 +215,14 @@ async def fetch_instagram_views(url: str) -> tuple[bool, int | None, str]:
     )
 
 async def fetch_twitter_views(url: str) -> tuple[bool, int | None, str]:
+    clean_url = url.strip()
+    m = re.search(r"https?://(?:www\.)?(?:twitter\.com|x\.com)/([^/]+/status/\d+)", clean_url, re.IGNORECASE)
+    if m:
+        clean_url = f"https://x.com/{m.group(1)}"
+
     return await _run_apify_actor(
         "apidojo~tweet-scraper",
-        {"startUrls": [url.strip()], "maxItems": 1},
+        {"startUrls": [clean_url], "maxItems": 1},
         "Twitter / X",
         "Fetched via Apify Twitter Scraper",
     )
