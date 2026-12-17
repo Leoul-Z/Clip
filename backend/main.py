@@ -543,13 +543,29 @@ async def sync_all_submission_views(_: bool = Depends(get_current_admin)):
         )
         updated += 1
 
+    if len(supported) == 0 and skipped == 0:
+        summary_msg = "No approved unpaid clips to sync right now."
+    elif updated > 0 and failed == 0 and skipped == 0:
+        summary_msg = f"Updated views & payouts for {updated} approved clip(s)!"
+    elif updated > 0:
+        parts = [f"Updated {updated} clip(s)."]
+        if failed > 0:
+            parts.append(f"{failed} could not be fetched.")
+        if skipped > 0:
+            parts.append(f"{skipped} skipped.")
+        summary_msg = " ".join(parts)
+    elif failed > 0:
+        summary_msg = f"Could not fetch views for {failed} clip(s). Please check them manually."
+    else:
+        summary_msg = f"Skipped {skipped} clip(s) (unsupported platform)."
+
     return {
         "success": True,
         "checked": len(supported),
         "updated": updated,
         "failed": failed,
         "skipped": skipped,
-        "message": f"Synced {updated} clip(s) (recalculated payouts). {failed} failed, {skipped} skipped (unsupported platform).",
+        "message": summary_msg,
     }
 
 # --- TELEGRAM MESSAGING & BROADCAST ---
