@@ -91,7 +91,7 @@ async def fetch_youtube_views(url: str) -> tuple[bool, int | None, str]:
             return (
                 False,
                 None,
-                "Could not find view count on YouTube page (add YOUTUBE_API_KEY in Render for 100% reliability).",
+                "Could not fetch YouTube views. Please enter manually.",
             )
     except Exception as e:
         return False, None, f"YouTube fetch error: {e}"
