@@ -188,6 +188,25 @@ def _find_view_count_in_dict(obj) -> int | None:
 
 async def fetch_facebook_views(url: str) -> tuple[bool, int | None, str]:
     clean_url = url.strip()
+
+    # Resolve /share/v/, /share/r/, and fb.watch links to canonical Reel/Video URLs
+    if any(s in clean_url.lower() for s in ("/share/", "fb.watch")):
+        try:
+            async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                r = await client.get(
+                    clean_url,
+                    headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+                )
+                resolved = str(r.url)
+                if "facebook.com" in resolved:
+                    clean_url = resolved
+        except Exception:
+            pass
+
+    clean_url = clean_url.replace("://web.facebook.com", "://www.facebook.com").replace("://m.facebook.com", "://www.facebook.com")
+    if "?" in clean_url and "v=" not in clean_url:
+        clean_url = clean_url.split("?")[0]
+
     if "/reel/" in clean_url.lower() or "/reels/" in clean_url.lower():
         ok, views, msg = await _run_apify_actor(
             "apify~facebook-reels-scraper",
