@@ -406,7 +406,7 @@ export default function EditSubmissionModal({
                       }
                     }}
                     className="inline-flex items-center gap-1 rounded bg-brand-50 hover:bg-brand-100 border border-brand-200 px-2 py-0.5 text-[11px] font-semibold text-brand-primary transition cursor-pointer disabled:opacity-50"
-                    title="Auto-fetch live views from YouTube or TikTok and recalculate payout"
+                    title="Auto-fetch live views and recalculate payout"
                   >
                     <svg
                       className={`text-[11px] ${fetchingViews ? 'animate-spin' : ''}`}
@@ -446,7 +446,7 @@ export default function EditSubmissionModal({
                 </span>
               ) : (
                 <span className="w-full text-caption font-caption text-subtext-color">
-                  Auto-fetch (YouTube/TikTok) or enter manually
+                  Auto-fetch live views or enter manually
                 </span>
               )}
             </div>

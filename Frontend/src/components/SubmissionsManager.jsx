@@ -440,7 +440,7 @@ export default function SubmissionsManager({
             onClick={onSyncViews}
             disabled={isSyncingViews}
             className="flex items-center justify-center gap-1.5 rounded-sm border border-solid border-brand-200 bg-brand-50 hover:bg-brand-100 text-brand-primary px-3 py-1.5 transition cursor-pointer shrink-0 disabled:opacity-60"
-            title="Fetch live views for unpaid YouTube & TikTok clips and recalculate payouts"
+            title="Fetch live views for unpaid clips and recalculate payouts"
           >
             <svg
               className={`text-[14px] ${isSyncingViews ? 'animate-spin' : ''}`}

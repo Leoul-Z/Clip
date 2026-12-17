@@ -96,37 +96,40 @@ async def fetch_youtube_views(url: str) -> tuple[bool, int | None, str]:
     except Exception as e:
         return False, None, f"YouTube fetch error: {e}"
 
-async def fetch_tiktok_views(url: str) -> tuple[bool, int | None, str]:
+async def _run_apify_actor(actor_id: str, payload: dict, platform_label: str, source_label: str) -> tuple[bool, int | None, str]:
     if not APIFY_TOKEN:
         return False, None, "APIFY_TOKEN is not configured in environment variables."
 
-    api_url = "https://api.apify.com/v2/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items"
-
+    api_url = f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items"
     try:
         async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(
-                api_url,
-                params={"token": APIFY_TOKEN},
-                json={"postURLs": [url.strip()], "resultsPerPage": 1},
-            )
+            resp = await client.post(api_url, params={"token": APIFY_TOKEN}, json=payload)
             if resp.status_code in (401, 403):
                 return False, None, "Apify token invalid or unauthorized."
             if resp.status_code == 402:
                 return False, None, "Apify free monthly credit limit reached."
             if resp.status_code not in (200, 201):
-                return False, None, f"TikTok API returned HTTP {resp.status_code}"
+                return False, None, f"{platform_label} API returned HTTP {resp.status_code}"
 
             items = resp.json()
             if not isinstance(items, list) or not items:
-                return False, None, "Could not fetch TikTok views. Please enter manually."
+                return False, None, f"Could not fetch {platform_label} views. Please enter manually."
 
             views = _find_view_count_in_dict(items[0])
             if views is not None:
-                return True, views, "Fetched via Apify TikTok Scraper"
+                return True, views, source_label
 
-            return False, None, "Could not fetch TikTok views. Please enter manually."
+            return False, None, f"Could not fetch {platform_label} views. Please enter manually."
     except Exception as e:
-        return False, None, f"TikTok fetch error: {e}"
+        return False, None, f"{platform_label} fetch error: {e}"
+
+async def fetch_tiktok_views(url: str) -> tuple[bool, int | None, str]:
+    return await _run_apify_actor(
+        "clockworks~tiktok-scraper",
+        {"postURLs": [url.strip()], "resultsPerPage": 1},
+        "TikTok",
+        "Fetched via Apify TikTok Scraper",
+    )
 
 def _find_view_count_in_dict(obj) -> int | None:
     if isinstance(obj, dict):
@@ -159,74 +162,40 @@ def _find_view_count_in_dict(obj) -> int | None:
     return None
 
 async def fetch_facebook_views(url: str) -> tuple[bool, int | None, str]:
-    if not APIFY_TOKEN:
-        return False, None, "APIFY_TOKEN is not configured in environment variables."
+    clean_url = url.strip()
+    if "/reel/" in clean_url.lower() or "/reels/" in clean_url.lower():
+        ok, views, msg = await _run_apify_actor(
+            "apify~facebook-reels-scraper",
+            {"startUrls": [{"url": clean_url}], "resultsLimit": 1},
+            "Facebook",
+            "Fetched via Apify Facebook Reels Scraper",
+        )
+        if ok:
+            return ok, views, msg
 
-    api_url = "https://api.apify.com/v2/acts/apify~facebook-posts-scraper/run-sync-get-dataset-items"
-
-    try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
-            resp = await client.post(
-                api_url,
-                params={"token": APIFY_TOKEN},
-                json={"startUrls": [{"url": url.strip()}], "resultsLimit": 1},
-            )
-            if resp.status_code in (401, 403):
-                return False, None, "Apify token invalid or unauthorized."
-            if resp.status_code == 402:
-                return False, None, "Apify free monthly credit limit reached."
-            if resp.status_code not in (200, 201):
-                return False, None, f"Facebook API returned HTTP {resp.status_code}"
-
-            items = resp.json()
-            if not isinstance(items, list) or not items:
-                return False, None, "Could not fetch Facebook views. Please enter manually."
-
-            views = _find_view_count_in_dict(items[0])
-            if views is not None:
-                return True, views, "Fetched via Apify Facebook Scraper"
-
-            return False, None, "Could not fetch Facebook views. Please enter manually."
-    except Exception as e:
-        return False, None, f"Facebook fetch error: {e}"
+    return await _run_apify_actor(
+        "apify~facebook-posts-scraper",
+        {"startUrls": [{"url": clean_url}], "resultsLimit": 1},
+        "Facebook",
+        "Fetched via Apify Facebook Scraper",
+    )
 
 async def fetch_instagram_views(url: str) -> tuple[bool, int | None, str]:
-    if not APIFY_TOKEN:
-        return False, None, "APIFY_TOKEN is not configured in environment variables."
-
-    # Strip tracking query params for clean URL matching
     clean_url = url.split("?")[0].strip()
-    api_url = "https://api.apify.com/v2/acts/apify~instagram-scraper/run-sync-get-dataset-items"
+    return await _run_apify_actor(
+        "apify~instagram-scraper",
+        {"directUrls": [clean_url], "resultsType": "posts", "resultsLimit": 1},
+        "Instagram",
+        "Fetched via Apify Instagram Scraper",
+    )
 
-    try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            resp = await client.post(
-                api_url,
-                params={"token": APIFY_TOKEN},
-                json={
-                    "directUrls": [clean_url],
-                    "resultsType": "posts",
-                    "resultsLimit": 1,
-                },
-            )
-            if resp.status_code in (401, 403):
-                return False, None, "Apify token invalid or unauthorized."
-            if resp.status_code == 402:
-                return False, None, "Apify free monthly credit limit reached."
-            if resp.status_code not in (200, 201):
-                return False, None, f"Instagram API returned HTTP {resp.status_code}"
-
-            items = resp.json()
-            if not isinstance(items, list) or not items:
-                return False, None, "Could not fetch Instagram views. Please enter manually."
-
-            views = _find_view_count_in_dict(items[0])
-            if views is not None:
-                return True, views, "Fetched via Apify Instagram Scraper"
-
-            return False, None, "Could not fetch Instagram views. Please enter manually."
-    except Exception as e:
-        return False, None, f"Instagram fetch error: {e}"
+async def fetch_twitter_views(url: str) -> tuple[bool, int | None, str]:
+    return await _run_apify_actor(
+        "apidojo~tweet-scraper",
+        {"startUrls": [url.strip()], "maxItems": 1},
+        "Twitter / X",
+        "Fetched via Apify Twitter Scraper",
+    )
 
 async def fetch_video_views(url: str, platform: str | None = None) -> tuple[bool, int | None, str]:
     """
@@ -247,6 +216,9 @@ async def fetch_video_views(url: str, platform: str | None = None) -> tuple[bool
 
     if "instagram" in p or p == "ig" or "instagram.com" in u:
         return await fetch_instagram_views(url)
+
+    if "twitter" in p or p == "x" or "twitter.com" in u or "x.com" in u:
+        return await fetch_twitter_views(url)
 
     plat_label = platform.title() if platform else "This platform"
     return (

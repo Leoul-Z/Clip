@@ -498,8 +498,9 @@ async def sync_all_submission_views(_: bool = Depends(get_current_admin)):
     subs = await backend_db.get_unpaid_submissions_for_sync()
     supported = [
         s for s in subs
-        if any(k in (s.get("platform") or "").lower() for k in ("youtube", "tiktok", "facebook", "fb", "instagram", "ig"))
-        or any(k in (s.get("link") or "").lower() for k in ("youtube.com", "youtu.be", "tiktok.com", "facebook.com", "fb.watch", "fb.com", "instagram.com"))
+        if any(k in (s.get("platform") or "").lower() for k in ("youtube", "tiktok", "facebook", "fb", "instagram", "ig", "twitter"))
+        or (s.get("platform") or "").lower().strip() == "x"
+        or any(k in (s.get("link") or "").lower() for k in ("youtube.com", "youtu.be", "tiktok.com", "facebook.com", "fb.watch", "fb.com", "instagram.com", "twitter.com", "x.com"))
     ]
     skipped = len(subs) - len(supported)
 
@@ -523,13 +524,15 @@ async def sync_all_submission_views(_: bool = Depends(get_current_admin)):
         if not ok or views is None:
             failed += 1
             continue
-        p = (s.get("platform") or "").lower()
+        p = (s.get("platform") or "").lower().strip()
         if "youtube" in p or "youtu" in p:
             rate = rates.get("youtube", 60.0)
         elif "facebook" in p or p == "fb":
             rate = rates.get("facebook", 40.0)
         elif "instagram" in p or p == "ig":
             rate = rates.get("instagram", 40.0)
+        elif "twitter" in p or p == "x":
+            rate = rates.get("twitter", 45.0)
         else:
             rate = rates.get("tiktok", 60.0)
         new_pay = round((views / 1000.0) * rate, 2)
