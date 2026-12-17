@@ -773,7 +773,7 @@ class BackendDatabase:
                         s.status, COALESCE(s.payment_status, 'pending') AS payment_status
                     FROM submissions s
                     JOIN social_accounts sa ON s.social_account_id = sa.id
-                    WHERE s.status != 'rejected' AND COALESCE(s.payment_status, 'pending') != 'paid'
+                    WHERE s.status = 'approved' AND COALESCE(s.payment_status, 'pending') != 'paid'
                     ORDER BY s.id DESC
                 """)
                 return [dict(r) for r in rows]
@@ -787,7 +787,7 @@ class BackendDatabase:
                         s.status, COALESCE(s.payment_status, 'pending')
                     FROM submissions s
                     JOIN social_accounts sa ON s.social_account_id = sa.id
-                    WHERE s.status != 'rejected' AND COALESCE(s.payment_status, 'pending') != 'paid'
+                    WHERE s.status = 'approved' AND COALESCE(s.payment_status, 'pending') != 'paid'
                     ORDER BY s.id DESC
                 """) as cur:
                     rows = await cur.fetchall()
