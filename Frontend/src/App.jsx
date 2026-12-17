@@ -18,7 +18,6 @@ export default function App() {
   const [isLoginOpen, setIsLoginOpen] = useState(!token);
   const [activeTab, setActiveTab] = useState('users'); // 'users' | 'submissions'
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastUpdated, setLastUpdated] = useState('Just now');
 
   // Single user submission filter state
@@ -145,15 +144,6 @@ export default function App() {
       setIsLoginOpen(true);
     }
   }, [token, loadData]);
-
-  // Auto refresh timer
-  useEffect(() => {
-    if (!autoRefresh || !token) return;
-    const interval = setInterval(() => {
-      loadData();
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [autoRefresh, token, loadData]);
 
   // Login handler
   const handleLogin = async (password) => {
@@ -477,20 +467,9 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 pb-2 sm:pb-3 self-end sm:self-auto shrink-0">
-            <div
-              className={`h-2 w-2 rounded-full ${
-                autoRefresh ? 'bg-green-500 animate-pulse' : 'bg-neutral-300'
-              }`}
-            />
-            <button
-              onClick={() => setAutoRefresh(!autoRefresh)}
-              className="text-caption font-caption text-subtext-color hover:text-default-font cursor-pointer flex items-center gap-1.5"
-              title="Click to toggle auto-refresh"
-            >
-              <span>{autoRefresh ? 'Auto-refresh every 30s' : 'Auto-refresh paused'}</span>
-              <span>·</span>
-              <span>updated {lastUpdated}</span>
-            </button>
+            <span className="text-caption font-caption text-subtext-color">
+              Updated {lastUpdated}
+            </span>
           </div>
         </div>
 
