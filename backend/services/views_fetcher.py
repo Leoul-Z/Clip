@@ -115,7 +115,15 @@ async def _run_apify_actor(actor_id: str, payload: dict, platform_label: str, so
             if not isinstance(items, list) or not items:
                 return False, None, f"Could not fetch {platform_label} views. Please enter manually."
 
-            views = _find_view_count_in_dict(items[0])
+            first_item = items[0]
+            if isinstance(first_item, dict) and first_item.get("error"):
+                err_msg = str(first_item.get("error"))
+                if err_msg.lower() not in ("true", "false"):
+                    return False, None, err_msg
+                if first_item.get("message"):
+                    return False, None, str(first_item["message"])
+
+            views = _find_view_count_in_dict(first_item)
             if views is not None:
                 return True, views, source_label
 
@@ -124,9 +132,20 @@ async def _run_apify_actor(actor_id: str, payload: dict, platform_label: str, so
         return False, None, f"{platform_label} fetch error: {e}"
 
 async def fetch_tiktok_views(url: str) -> tuple[bool, int | None, str]:
+    target_url = url.strip()
+    if any(short in target_url.lower() for short in ("vm.tiktok.com", "vt.tiktok.com", "/t/")):
+        try:
+            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
+                r = await client.get(target_url, headers={"User-Agent": "Mozilla/5.0"})
+                resolved = str(r.url).split("?")[0]
+                if "tiktok.com/" in resolved and "/video/" in resolved:
+                    target_url = resolved
+        except Exception:
+            pass
+
     return await _run_apify_actor(
         "clockworks~tiktok-scraper",
-        {"postURLs": [url.strip()], "resultsPerPage": 1},
+        {"postURLs": [target_url], "resultsPerPage": 1},
         "TikTok",
         "Fetched via Apify TikTok Scraper",
     )
