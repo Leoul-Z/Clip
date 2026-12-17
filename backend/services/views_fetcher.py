@@ -93,8 +93,11 @@ async def fetch_youtube_views(url: str) -> tuple[bool, int | None, str]:
                 None,
                 "Could not fetch YouTube views. Please enter manually.",
             )
+    except httpx.TimeoutException:
+        return False, None, "YouTube fetch timed out. Please try again."
     except Exception as e:
-        return False, None, f"YouTube fetch error: {e}"
+        detail = str(e).strip() or type(e).__name__
+        return False, None, f"YouTube fetch error: {detail}"
 
 async def _run_apify_actor(actor_id: str, payload: dict, platform_label: str, source_label: str) -> tuple[bool, int | None, str]:
     if not APIFY_TOKEN:
@@ -102,7 +105,7 @@ async def _run_apify_actor(actor_id: str, payload: dict, platform_label: str, so
 
     api_url = f"https://api.apify.com/v2/acts/{actor_id}/run-sync-get-dataset-items"
     try:
-        async with httpx.AsyncClient(timeout=60.0) as client:
+        async with httpx.AsyncClient(timeout=90.0) as client:
             resp = await client.post(api_url, params={"token": APIFY_TOKEN}, json=payload)
             if resp.status_code in (401, 403):
                 return False, None, "Apify token invalid or unauthorized."
@@ -128,8 +131,11 @@ async def _run_apify_actor(actor_id: str, payload: dict, platform_label: str, so
                 return True, views, source_label
 
             return False, None, f"Could not fetch {platform_label} views. Please enter manually."
+    except httpx.TimeoutException:
+        return False, None, f"{platform_label} fetch timed out. Please try again."
     except Exception as e:
-        return False, None, f"{platform_label} fetch error: {e}"
+        detail = str(e).strip() or type(e).__name__
+        return False, None, f"{platform_label} fetch error: {detail}"
 
 async def fetch_tiktok_views(url: str) -> tuple[bool, int | None, str]:
     target_url = url.strip()
