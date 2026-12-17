@@ -46,28 +46,53 @@ async def fetch_youtube_views(url: str) -> tuple[bool, int | None, str]:
         except Exception as e:
             logging.warning(f"YouTube Data API error for {video_id}: {e}")
 
-    # 2. Free fallback: parse public YouTube page metadata
+    # 2. Free fallback: parse public YouTube page metadata (with consent cookie)
     watch_url = f"https://www.youtube.com/watch?v={video_id}"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Accept-Language": "en-US,en;q=0.9",
+        "Cookie": "CONSENT=YES+cb.20210328-17-p0.en+FX+678; SOCS=CAI",
     }
     try:
         async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
             resp = await client.get(watch_url, headers=headers)
-            if resp.status_code != 200:
-                return False, None, f"YouTube returned HTTP {resp.status_code}"
-            html_text = resp.text
+            if resp.status_code == 200:
+                html_text = resp.text
+                for pattern in (
+                    r'"viewCount":"(\d+)"',
+                    r'"interactionCount"\s+content="(\d+)"',
+                    r'itemprop="interactionCount"\s+content="(\d+)"',
+                ):
+                    m = re.search(pattern, html_text)
+                    if m:
+                        return True, int(m.group(1)), "Fetched from YouTube"
 
-            for pattern in (
-                r'"viewCount":"(\d+)"',
-                r'"interactionCount"\s+content="(\d+)"',
-                r'itemprop="interactionCount"\s+content="(\d+)"',
-            ):
-                m = re.search(pattern, html_text)
-                if m:
-                    return True, int(m.group(1)), "Fetched from YouTube"
-            return False, None, "Could not find view count on YouTube page."
+            # 3. InnerTube player JSON fallback (bypasses HTML consent/layout differences)
+            player_resp = await client.post(
+                "https://www.youtube.com/youtubei/v1/player",
+                headers={"Content-Type": "application/json", "User-Agent": headers["User-Agent"]},
+                json={
+                    "videoId": video_id,
+                    "context": {
+                        "client": {
+                            "clientName": "WEB",
+                            "clientVersion": "2.20240726.00.00",
+                            "hl": "en",
+                            "gl": "US",
+                        }
+                    },
+                },
+            )
+            if player_resp.status_code == 200:
+                vc = player_resp.json().get("videoDetails", {}).get("viewCount")
+                if vc is not None and str(vc).isdigit():
+                    return True, int(vc), "Fetched from YouTube"
+
+            return (
+                False,
+                None,
+                "Could not find view count on YouTube page (add YOUTUBE_API_KEY in Render for 100% reliability).",
+            )
     except Exception as e:
         return False, None, f"YouTube fetch error: {e}"
 
