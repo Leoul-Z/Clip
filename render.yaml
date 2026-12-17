@@ -17,5 +17,7 @@ services:
         generateValue: true
       - key: ADMIN_IDS
         sync: false
-      - key: RAPIDAPI_KEY
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: APIFY_TOKEN
         sync: false

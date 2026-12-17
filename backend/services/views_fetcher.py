@@ -2,7 +2,7 @@ import logging
 import re
 from urllib.parse import parse_qs, urlparse
 import httpx
-from backend.config import RAPIDAPI_KEY, YOUTUBE_API_KEY
+from backend.config import APIFY_TOKEN, YOUTUBE_API_KEY
 
 YOUTUBE_ID_PATTERNS = [
     re.compile(r"(?:v=|/shorts/|youtu\.be/|/embed/)([A-Za-z0-9_-]{11})"),
@@ -97,69 +97,55 @@ async def fetch_youtube_views(url: str) -> tuple[bool, int | None, str]:
         return False, None, f"YouTube fetch error: {e}"
 
 async def fetch_tiktok_views(url: str) -> tuple[bool, int | None, str]:
-    if not RAPIDAPI_KEY:
-        return False, None, "RAPIDAPI_KEY is not configured in environment variables."
+    if not APIFY_TOKEN:
+        return False, None, "APIFY_TOKEN is not configured in environment variables."
 
-    api_url = "https://tiktok-scraper7.p.rapidapi.com/"
-    headers = {
-        "x-rapidapi-host": "tiktok-scraper7.p.rapidapi.com",
-        "x-rapidapi-key": RAPIDAPI_KEY,
-    }
-    params = {"url": url, "hd": "1"}
+    api_url = "https://api.apify.com/v2/acts/clockworks~tiktok-scraper/run-sync-get-dataset-items"
 
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(api_url, headers=headers, params=params)
-            if resp.status_code == 401 or resp.status_code == 403:
-                return False, None, "RapidAPI key invalid or not subscribed to tiktok-scraper7."
-            if resp.status_code == 429:
-                return False, None, "RapidAPI rate/quota limit reached."
-            if resp.status_code != 200:
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            resp = await client.post(
+                api_url,
+                params={"token": APIFY_TOKEN},
+                json={"postURLs": [url.strip()], "resultsPerPage": 1},
+            )
+            if resp.status_code in (401, 403):
+                return False, None, "Apify token invalid or unauthorized."
+            if resp.status_code == 402:
+                return False, None, "Apify free monthly credit limit reached."
+            if resp.status_code not in (200, 201):
                 return False, None, f"TikTok API returned HTTP {resp.status_code}"
 
-            payload = resp.json()
-            data = payload.get("data") if isinstance(payload, dict) else None
-            if not isinstance(data, dict):
-                msg = payload.get("msg") if isinstance(payload, dict) else None
-                return False, None, msg or "TikTok video data not found in API response."
+            items = resp.json()
+            if not isinstance(items, list) or not items:
+                return False, None, "Could not fetch TikTok views. Please enter manually."
 
-            for key in ("play_count", "views", "view_count"):
-                val = data.get(key)
-                if val is not None:
-                    return True, int(val), "Fetched via TikTok Scraper7"
+            views = _find_view_count_in_dict(items[0])
+            if views is not None:
+                return True, views, "Fetched via Apify TikTok Scraper"
 
-            stats = data.get("stats")
-            if isinstance(stats, dict):
-                for key in ("playCount", "play_count", "viewCount"):
-                    val = stats.get(key)
-                    if val is not None:
-                        return True, int(val), "Fetched via TikTok Scraper7"
-
-            return False, None, "View count field not found in TikTok API response."
+            return False, None, "Could not fetch TikTok views. Please enter manually."
     except Exception as e:
         return False, None, f"TikTok fetch error: {e}"
 
-def _extract_facebook_post_id(url: str) -> str | None:
-    if not url:
-        return None
-    for pat in (
-        r"(pfbid[A-Za-z0-9]+)",
-        r"/reel/(\d+)",
-        r"/reels/(\d+)",
-        r"/videos/(?:[^/]+/)?(\d+)",
-        r"[?&]v=(\d+)",
-        r"/posts/([^/?#]+)",
-    ):
-        m = re.search(pat, url)
-        if m:
-            return m.group(1)
-    return None
-
 def _find_view_count_in_dict(obj) -> int | None:
     if isinstance(obj, dict):
-        for key in ("play_count", "video_view_count", "view_count", "views", "video_views", "playCount", "viewCount"):
+        for key in (
+            "videoPlayCount",
+            "videoViewCount",
+            "viewsCount",
+            "play_count",
+            "video_play_count",
+            "ig_play_count",
+            "video_view_count",
+            "view_count",
+            "views",
+            "video_views",
+            "playCount",
+            "viewCount",
+        ):
             val = obj.get(key)
-            if val is not None and str(val).isdigit():
+            if val is not None and not isinstance(val, bool) and str(val).isdigit():
                 return int(val)
         for v in obj.values():
             found = _find_view_count_in_dict(v)
@@ -173,49 +159,74 @@ def _find_view_count_in_dict(obj) -> int | None:
     return None
 
 async def fetch_facebook_views(url: str) -> tuple[bool, int | None, str]:
-    if not RAPIDAPI_KEY:
-        return False, None, "RAPIDAPI_KEY is not configured in environment variables."
+    if not APIFY_TOKEN:
+        return False, None, "APIFY_TOKEN is not configured in environment variables."
 
-    target_url = url
-    post_id = _extract_facebook_post_id(target_url)
-
-    # Resolve short links like fb.watch or /share/r/ if needed
-    if not post_id:
-        try:
-            async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-                r = await client.head(target_url)
-                post_id = _extract_facebook_post_id(str(r.url))
-        except Exception:
-            pass
-
-    if not post_id:
-        return False, None, "Could not extract Facebook post/reel ID from URL."
-
-    api_url = "https://facebook-scraper3.p.rapidapi.com/post"
-    headers = {
-        "x-rapidapi-host": "facebook-scraper3.p.rapidapi.com",
-        "x-rapidapi-key": RAPIDAPI_KEY,
-    }
-    params = {"post_id": post_id}
+    api_url = "https://api.apify.com/v2/acts/apify~facebook-posts-scraper/run-sync-get-dataset-items"
 
     try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(api_url, headers=headers, params=params)
+        async with httpx.AsyncClient(timeout=60.0) as client:
+            resp = await client.post(
+                api_url,
+                params={"token": APIFY_TOKEN},
+                json={"startUrls": [{"url": url.strip()}], "resultsLimit": 1},
+            )
             if resp.status_code in (401, 403):
-                return False, None, "RapidAPI key invalid or not subscribed to facebook-scraper3."
-            if resp.status_code == 429:
-                return False, None, "RapidAPI rate/quota limit reached."
-            if resp.status_code != 200:
+                return False, None, "Apify token invalid or unauthorized."
+            if resp.status_code == 402:
+                return False, None, "Apify free monthly credit limit reached."
+            if resp.status_code not in (200, 201):
                 return False, None, f"Facebook API returned HTTP {resp.status_code}"
 
-            payload = resp.json()
-            views = _find_view_count_in_dict(payload)
-            if views is not None:
-                return True, views, "Fetched via Facebook Scraper3"
+            items = resp.json()
+            if not isinstance(items, list) or not items:
+                return False, None, "Could not fetch Facebook views. Please enter manually."
 
-            return False, None, "View count not returned for this Facebook post/reel (Facebook may not expose views on this post type)."
+            views = _find_view_count_in_dict(items[0])
+            if views is not None:
+                return True, views, "Fetched via Apify Facebook Scraper"
+
+            return False, None, "Could not fetch Facebook views. Please enter manually."
     except Exception as e:
         return False, None, f"Facebook fetch error: {e}"
+
+async def fetch_instagram_views(url: str) -> tuple[bool, int | None, str]:
+    if not APIFY_TOKEN:
+        return False, None, "APIFY_TOKEN is not configured in environment variables."
+
+    # Strip tracking query params for clean URL matching
+    clean_url = url.split("?")[0].strip()
+    api_url = "https://api.apify.com/v2/acts/apify~instagram-scraper/run-sync-get-dataset-items"
+
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            resp = await client.post(
+                api_url,
+                params={"token": APIFY_TOKEN},
+                json={
+                    "directUrls": [clean_url],
+                    "resultsType": "posts",
+                    "resultsLimit": 1,
+                },
+            )
+            if resp.status_code in (401, 403):
+                return False, None, "Apify token invalid or unauthorized."
+            if resp.status_code == 402:
+                return False, None, "Apify free monthly credit limit reached."
+            if resp.status_code not in (200, 201):
+                return False, None, f"Instagram API returned HTTP {resp.status_code}"
+
+            items = resp.json()
+            if not isinstance(items, list) or not items:
+                return False, None, "Could not fetch Instagram views. Please enter manually."
+
+            views = _find_view_count_in_dict(items[0])
+            if views is not None:
+                return True, views, "Fetched via Apify Instagram Scraper"
+
+            return False, None, "Could not fetch Instagram views. Please enter manually."
+    except Exception as e:
+        return False, None, f"Instagram fetch error: {e}"
 
 async def fetch_video_views(url: str, platform: str | None = None) -> tuple[bool, int | None, str]:
     """
@@ -233,6 +244,9 @@ async def fetch_video_views(url: str, platform: str | None = None) -> tuple[bool
 
     if "facebook" in p or p == "fb" or "facebook.com" in u or "fb.watch" in u or "fb.com" in u:
         return await fetch_facebook_views(url)
+
+    if "instagram" in p or p == "ig" or "instagram.com" in u:
+        return await fetch_instagram_views(url)
 
     plat_label = platform.title() if platform else "This platform"
     return (
