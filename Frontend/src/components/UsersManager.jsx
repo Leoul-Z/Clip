@@ -9,6 +9,7 @@ export default function UsersManager({
   onReviewSocial,
   onOpenResetStats,
   onMarkUserPaid,
+  onAddClipForUser,
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -445,6 +446,18 @@ export default function UsersManager({
                         Clips
                       </span>
                     </button>
+
+                    {/* Add Clip Button */}
+                    {onAddClipForUser && (
+                      <button
+                        type="button"
+                        onClick={() => onAddClipForUser(u)}
+                        className="flex items-center rounded-sm border border-solid border-brand-200 bg-brand-50 hover:bg-brand-100 px-2.5 py-1.5 text-body-bold font-body-bold text-brand-primary transition cursor-pointer"
+                        title="Add a video clip for this clipper"
+                      >
+                        + Clip
+                      </button>
+                    )}
 
                     {/* Delete User */}
                     <button

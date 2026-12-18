@@ -99,6 +99,10 @@ export const AdminAPI = {
     const res = await api.get('/api/admin/submissions');
     return res.data;
   },
+  createSubmission: async (data) => {
+    const res = await api.post('/api/admin/submissions', data);
+    return res.data;
+  },
   updateSubmission: async (id, data) => {
     const res = await api.put(`/api/admin/submissions/${id}`, data);
     return res.data;

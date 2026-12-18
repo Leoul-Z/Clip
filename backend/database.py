@@ -724,6 +724,141 @@ class BackendDatabase:
                         "chat_id": row[10], "telegram_username": row[11], "payment_details": row[12]
                     }
 
+    async def create_submission_by_admin(
+        self,
+        chat_id: int,
+        link: str,
+        platform: str,
+        caption: str | None = None,
+        views: int = 0,
+        payment_amount: float = 0.0,
+        status: str = "approved",
+        payment_status: str = "pending",
+    ) -> dict | None:
+        norm_plat = platform.strip().lower()
+        if norm_plat not in ("youtube", "tiktok", "instagram", "facebook", "twitter"):
+            norm_plat = "tiktok"
+        norm_status = status.strip().lower()
+        if norm_status not in ("pending", "under_review", "approved", "rejected"):
+            norm_status = "approved"
+        norm_pay_status = payment_status.strip().lower()
+        if norm_pay_status not in ("pending", "paid"):
+            norm_pay_status = "pending"
+
+        if self.is_postgres:
+            async with self.pool.acquire() as conn:
+                user = await conn.fetchrow("SELECT id, telegram_username FROM users WHERE chat_id = $1", chat_id)
+                if not user:
+                    return None
+                user_id = user["id"]
+                sa = await conn.fetchrow(
+                    "SELECT id FROM social_accounts WHERE user_id = $1 AND platform = $2",
+                    user_id,
+                    norm_plat,
+                )
+                if sa:
+                    sa_id = sa["id"]
+                else:
+                    base_handle = (user["telegram_username"] or f"user_{chat_id}").strip()
+                    if not base_handle.startswith("@"):
+                        base_handle = f"@{base_handle}"
+                    try:
+                        sa_row = await conn.fetchrow(
+                            """
+                            INSERT INTO social_accounts (user_id, platform, handle, password_encrypted, status)
+                            VALUES ($1, $2, $3, '', 'approved')
+                            RETURNING id
+                            """,
+                            user_id,
+                            norm_plat,
+                            base_handle,
+                        )
+                    except Exception:
+                        sa_row = await conn.fetchrow(
+                            """
+                            INSERT INTO social_accounts (user_id, platform, handle, password_encrypted, status)
+                            VALUES ($1, $2, $3, '', 'approved')
+                            RETURNING id
+                            """,
+                            user_id,
+                            norm_plat,
+                            f"{base_handle}_{chat_id}",
+                        )
+                    sa_id = sa_row["id"]
+
+                row = await conn.fetchrow(
+                    """
+                    INSERT INTO submissions (user_id, social_account_id, link, caption, views, payment_amount, status, payment_status)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                    RETURNING id
+                    """,
+                    user_id,
+                    sa_id,
+                    link.strip(),
+                    (caption or "").strip() or None,
+                    int(views),
+                    float(payment_amount),
+                    norm_status,
+                    norm_pay_status,
+                )
+                return await self.get_submission_by_id(row["id"])
+        else:
+            import aiosqlite
+            async with aiosqlite.connect(self.db_path) as db:
+                async with db.execute("SELECT id, telegram_username FROM users WHERE chat_id = ?", (chat_id,)) as cur:
+                    u_row = await cur.fetchone()
+                if not u_row:
+                    return None
+                user_id, tg_uname = u_row[0], u_row[1]
+                async with db.execute(
+                    "SELECT id FROM social_accounts WHERE user_id = ? AND platform = ?",
+                    (user_id, norm_plat),
+                ) as cur:
+                    sa_row = await cur.fetchone()
+                if sa_row:
+                    sa_id = sa_row[0]
+                else:
+                    base_handle = (tg_uname or f"user_{chat_id}").strip()
+                    if not base_handle.startswith("@"):
+                        base_handle = f"@{base_handle}"
+                    try:
+                        cur = await db.execute(
+                            """
+                            INSERT INTO social_accounts (user_id, platform, handle, password_encrypted, status)
+                            VALUES (?, ?, ?, '', 'approved')
+                            """,
+                            (user_id, norm_plat, base_handle),
+                        )
+                    except Exception:
+                        cur = await db.execute(
+                            """
+                            INSERT INTO social_accounts (user_id, platform, handle, password_encrypted, status)
+                            VALUES (?, ?, ?, '', 'approved')
+                            """,
+                            (user_id, norm_plat, f"{base_handle}_{chat_id}"),
+                        )
+                    sa_id = cur.lastrowid
+
+                cur = await db.execute(
+                    """
+                    INSERT INTO submissions (user_id, social_account_id, link, caption, views, payment_amount, status, payment_status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        user_id,
+                        sa_id,
+                        link.strip(),
+                        (caption or "").strip() or None,
+                        int(views),
+                        float(payment_amount),
+                        norm_status,
+                        norm_pay_status,
+                    ),
+                )
+                sub_id = cur.lastrowid
+                await db.commit()
+            return await self.get_submission_by_id(sub_id)
+
     async def get_submission_by_id(self, submission_id: int) -> dict | None:
         if self.is_postgres:
             async with self.pool.acquire() as conn:

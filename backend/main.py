@@ -76,6 +76,16 @@ class ReviewSocialRequest(BaseModel):
     message: Optional[str] = None
     notify_user: bool = True
 
+class CreateSubmissionRequest(BaseModel):
+    chat_id: int
+    link: str
+    caption: Optional[str] = None
+    platform: Optional[str] = None
+    views: int = 0
+    payment_amount: Optional[float] = None
+    status: str = "approved"
+    payment_status: str = "pending"
+
 class UpdateSubmissionRequest(BaseModel):
     views: Optional[int] = None
     payment_amount: Optional[float] = None
@@ -296,10 +306,67 @@ async def delete_social(account_id: int, _: bool = Depends(get_current_admin)):
     success = await backend_db.delete_social_account(account_id)
     return {"success": success, "message": "Social account deleted"}
 
+def detect_platform_from_url(url: str) -> str | None:
+    u = (url or "").lower().strip()
+    if "tiktok.com" in u:
+        return "tiktok"
+    if "youtube.com" in u or "youtu.be" in u:
+        return "youtube"
+    if "instagram.com" in u:
+        return "instagram"
+    if "facebook.com" in u or "fb.watch" in u or "fb.com" in u:
+        return "facebook"
+    if "twitter.com" in u or "x.com" in u:
+        return "twitter"
+    return None
+
 # --- SUBMISSIONS CRUD ---
 @app.get("/api/admin/submissions")
 async def list_submissions(_: bool = Depends(get_current_admin)):
     return await backend_db.get_submissions()
+
+@app.post("/api/admin/submissions")
+async def create_submission(body: CreateSubmissionRequest, _: bool = Depends(get_current_admin)):
+    clean_link = body.link.strip()
+    if not (clean_link.startswith("http://") or clean_link.startswith("https://")) or len(clean_link) < 10:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid video URL starting with https:// or http://",
+        )
+
+    detected = detect_platform_from_url(clean_link)
+    platform = (body.platform or detected or "").strip().lower()
+    if platform == "x":
+        platform = "twitter"
+    if platform not in ("youtube", "tiktok", "instagram", "facebook", "twitter"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not auto-detect platform from URL. Please select a platform (YouTube, TikTok, Instagram, Facebook, or Twitter/X).",
+        )
+
+    views_val = max(0, int(body.views or 0))
+    if body.payment_amount is not None:
+        pay_val = float(body.payment_amount)
+    elif views_val > 0:
+        rate = await backend_db.get_platform_rate(platform)
+        pay_val = round((views_val / 1000.0) * rate, 2)
+    else:
+        pay_val = 0.0
+
+    created = await backend_db.create_submission_by_admin(
+        chat_id=body.chat_id,
+        link=clean_link,
+        platform=platform,
+        caption=body.caption,
+        views=views_val,
+        payment_amount=pay_val,
+        status=body.status,
+        payment_status=body.payment_status,
+    )
+    if not created:
+        raise HTTPException(status_code=404, detail="Clipper not found")
+
+    return {"success": True, "submission": created, "message": f"Added {platform.title()} clip #{created['id']}"}
 
 @app.put("/api/admin/submissions/{submission_id}")
 async def update_submission(submission_id: int, body: UpdateSubmissionRequest, _: bool = Depends(get_current_admin)):

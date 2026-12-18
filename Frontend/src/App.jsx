@@ -6,6 +6,7 @@ import SubmissionsManager from './components/SubmissionsManager';
 import EditSocialModal from './components/EditSocialModal';
 import ReviewSocialModal from './components/ReviewSocialModal';
 import EditSubmissionModal from './components/EditSubmissionModal';
+import AddSubmissionModal from './components/AddSubmissionModal';
 import RatesModal from './components/RatesModal';
 import ResetStatsModal from './components/ResetStatsModal';
 import SendMessageModal from './components/SendMessageModal';
@@ -49,6 +50,9 @@ export default function App() {
 
   const [editingSubmission, setEditingSubmission] = useState(null);
   const [isSubModalOpen, setIsSubModalOpen] = useState(false);
+
+  const [isAddSubModalOpen, setIsAddSubModalOpen] = useState(false);
+  const [addSubInitialUser, setAddSubInitialUser] = useState(null);
 
   const [isRatesModalOpen, setIsRatesModalOpen] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
@@ -225,6 +229,17 @@ export default function App() {
   };
 
   // --- SUBMISSION ACTIONS ---
+  const handleOpenAddSubmission = (user = null) => {
+    setAddSubInitialUser(user);
+    setIsAddSubModalOpen(true);
+  };
+
+  const handleCreateSubmission = async (data) => {
+    const res = await AdminAPI.createSubmission(data);
+    addToast(res.message || 'Clip added successfully!', 'success');
+    loadData(false);
+  };
+
   const handleEditSubmission = (sub) => {
     setEditingSubmission(sub);
     setIsSubModalOpen(true);
@@ -488,6 +503,7 @@ export default function App() {
             onReviewSocial={handleOpenReviewSocial}
             onOpenResetStats={() => setIsResetModalOpen(true)}
             onMarkUserPaid={handleMarkUserPaid}
+            onAddClipForUser={handleOpenAddSubmission}
           />
         )}
 
@@ -502,6 +518,7 @@ export default function App() {
             onMarkPaid={handleMarkSubmissionPaid}
             onSyncViews={handleSyncAllViews}
             isSyncingViews={isSyncingViews}
+            onOpenAddSubmission={handleOpenAddSubmission}
           />
         )}
       </main>
@@ -545,6 +562,15 @@ export default function App() {
         onSave={handleSaveSubmission}
         onDelete={handleDeleteSubmission}
         onFetchViews={handleFetchSubmissionViews}
+      />
+
+      <AddSubmissionModal
+        isOpen={isAddSubModalOpen}
+        users={users}
+        initialUser={addSubInitialUser}
+        rates={rates}
+        onClose={() => setIsAddSubModalOpen(false)}
+        onCreate={handleCreateSubmission}
       />
 
       <RatesModal

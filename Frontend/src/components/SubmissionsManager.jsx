@@ -9,6 +9,7 @@ export default function SubmissionsManager({
   onMarkPaid,
   onSyncViews,
   isSyncingViews = false,
+  onOpenAddSubmission,
 }) {
   const [statusFilter, setStatusFilter] = useState('all');
   const [platformFilter, setPlatformFilter] = useState('all');
@@ -432,6 +433,18 @@ export default function SubmissionsManager({
             />
           </svg>
         </div>
+
+        {/* Add Clip Button */}
+        {onOpenAddSubmission && (
+          <button
+            type="button"
+            onClick={() => onOpenAddSubmission(selectedUser)}
+            className="flex items-center justify-center gap-1.5 rounded-sm bg-brand-primary hover:bg-brand-600 text-white px-3 py-1.5 transition cursor-pointer shrink-0 shadow-2xs"
+            title="Manually add a clip link for a clipper"
+          >
+            <span className="text-body-bold font-body-bold whitespace-nowrap">+ Add clip</span>
+          </button>
+        )}
 
         {/* Sync Views Button */}
         {onSyncViews && (
